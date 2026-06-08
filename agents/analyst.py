@@ -404,6 +404,60 @@ class SchemaAnalystAgent:
                         fix=f"CREATE INDEX idx_{table_name}_email ON public.{table_name}(email);"
                     )
 
+        # ── 4. DETECT STATUS COLUMNS MISSING NOT NULL ──
+        # Status columns are enum-like fields that should never be NULL.
+        # LLMs often detect CHECK constraints for status but miss the NOT NULL.
+        # We only flag if the DDL shows the column WITHOUT NOT NULL.
+        MUST_NOT_NULL_COLUMNS = {"status", "payment_method", "payment_status", "order_status"}
+        table_sections_4 = re.split(r'(?=CREATE\s+TABLE\s)', schema_ddl, flags=re.IGNORECASE)
+        for section in table_sections_4:
+            table_header = re.match(
+                r'CREATE\s+TABLE\s+(?:\w+\.)?(\w+)\s*\(',
+                section.strip(), re.IGNORECASE
+            )
+            if not table_header:
+                continue
+            table_name = table_header.group(1)
+            # Extract column body
+            paren_start = section.find('(')
+            if paren_start == -1:
+                continue
+            depth = 0
+            paren_end = -1
+            for ci, ch in enumerate(section[paren_start:], start=paren_start):
+                if ch == '(':
+                    depth += 1
+                elif ch == ')':
+                    depth -= 1
+                    if depth == 0:
+                        paren_end = ci
+                        break
+            if paren_end == -1:
+                continue
+            col_body = section[paren_start+1:paren_end]
+            # Check each must-not-null column
+            for col_name in MUST_NOT_NULL_COLUMNS:
+                # Verify the column exists in this table's definition
+                col_def_match = re.search(
+                    rf'\b{re.escape(col_name)}\b\s+(?:VARCHAR|TEXT|CHARACTER|INTEGER|INT)',
+                    col_body, re.IGNORECASE
+                )
+                if col_def_match:
+                    # Check if NOT NULL already appears for this column in the DDL
+                    # Look for "col_name TYPE ... NOT NULL" pattern in the column line
+                    has_not_null = bool(re.search(
+                        rf'\b{re.escape(col_name)}\b\s+\S+.*?\bNOT\s+NULL\b',
+                        col_body, re.IGNORECASE
+                    ))
+                    if not has_not_null:
+                        _add_issue(
+                            table=table_name, column=col_name,
+                            issue_type="missing_not_null", severity="medium", confidence=0.9,
+                            reason=f"Column '{col_name}' is an enum-like field that should never be NULL.",
+                            impact=f"Allows records with undefined {col_name}, causing application logic errors.",
+                            fix=f"ALTER TABLE public.{table_name} ALTER COLUMN {col_name} SET NOT NULL;"
+                        )
+
         result["issues"] = issues
         return result
 
