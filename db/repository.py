@@ -101,7 +101,7 @@ class MetaRepository:
         conn = get_meta_connection()
         try:
             rows = conn.execute(
-                """SELECT session_uid, db_display, schema_name, started_at, completed_at,
+                """SELECT session_uid, session_name, db_display, schema_name, started_at, completed_at,
                           status, total_issues, total_actions, stop_reason
                    FROM scan_sessions 
                    ORDER BY started_at DESC 
@@ -128,6 +128,38 @@ class MetaRepository:
                         result["report_data"] = None
                 return result
             return None
+        finally:
+            conn.close()
+
+    def rename_session(self, session_uid: str, new_name: str):
+        """Rename a scan session."""
+        conn = get_meta_connection()
+        try:
+            conn.execute(
+                "UPDATE scan_sessions SET session_name=? WHERE session_uid=?",
+                (new_name, session_uid)
+            )
+            conn.commit()
+            logger.info(f"Session {session_uid} renamed to {new_name}")
+        finally:
+            conn.close()
+
+    def delete_session(self, session_uid: str):
+        """Delete a scan session and all related data (issues, actions, audit_log)."""
+        session_id = self.get_session_id(session_uid)
+        if not session_id:
+            return
+
+        conn = get_meta_connection()
+        try:
+            # Delete dependent records first (no ON DELETE CASCADE in current schema)
+            conn.execute("DELETE FROM issues WHERE session_id=?", (session_id,))
+            conn.execute("DELETE FROM actions WHERE session_id=?", (session_id,))
+            conn.execute("DELETE FROM audit_log WHERE session_id=?", (session_id,))
+            # Delete the session itself
+            conn.execute("DELETE FROM scan_sessions WHERE id=?", (session_id,))
+            conn.commit()
+            logger.info(f"Session {session_uid} and all related data deleted.")
         finally:
             conn.close()
 

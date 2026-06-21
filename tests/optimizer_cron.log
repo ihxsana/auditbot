@@ -1,0 +1,166 @@
+[2026-06-20 12:00:01] === CRON RUN START ===
+
+======================================================================
+  OPTIMIZER ITERATION #1 — 2026-06-20T12:00:01.144669
+======================================================================
+
+[1/3] Running continuous_test.py (LLM full pipeline)...
+      ecommerce       TP: 17 FP:10 FN: 0 P:63% R:100% F1:77% (97s)
+      saas            TP: 25 FP: 5 FN: 1 P:83% R:96% F1:89% (75s)
+      hospital        TP: 17 FP: 7 FN: 2 P:71% R:89% F1:79% (75s)
+      clean           TP:  0 FP: 2 FN: 0 P:0% R:0% F1:0% (10s)
+      inventory       TP: 22 FP: 5 FN: 1 P:81% R:96% F1:88% (87s)
+      social          TP: 45 FP: 8 FN: 1 P:85% R:98% F1:91% (167s)
+    
+      Run #15: F1=85.7% (prev: 85.7%, SAME 0.0%)
+    
+    ==================================================
+      AUDITBOT ACCURACY RUN #15
+      2026-06-20T12:08:33.087498
+    ==================================================
+      Precision: 77.3%
+      Recall:    96.2%
+      F1 Score:  85.7%
+      TP:126 FP:37 FN:5 / 131 expected
+      Duration:  512s
+    ==================================================
+    
+      Per-type:
+        data_type_mismatch           P:100% R:100% F1:100%
+        duplicate_index              P:100% R:100% F1:100%
+        missing_check                P:74% R:88% F1:80%
+        missing_default              P:50% R:100% F1:67%
+        missing_foreign_key          P:96% R:100% F1:98%
+        missing_index                P:56% R:100% F1:72%
+        missing_not_null             P:47% R:100% F1:64%
+        missing_primary_key          P:100% R:100% F1:100%
+        missing_unique               P:29% R:50% F1:36%
+        naming_violation             P:98% R:98% F1:98%
+    
+      📈 TREND: F1 improving over last 3 runs: ['84.3%', '85.7%', '85.7%']
+
+[2/3] Analyzing results...
+  Last run: P=77.3% R=96.2% F1=85.7%
+
+[3/3] Checking for regressions...
+  ✓ No regression vs 3-run average
+
+  📊 Recurring FP patterns (>=3 runs):
+    - ecommerce: avg F1=77.3%, occurrences=3
+    - saas: avg F1=88.6%, occurrences=3
+    - hospital: avg F1=77.7%, occurrences=3
+    - inventory: avg F1=87.0%, occurrences=3
+    - social: avg F1=90.9%, occurrences=3
+  📈 TREND: F1 naik 3 run berturut-turut: ['84.3%', '85.7%', '85.7%']
+
+======================================================================
+  AUTO-FIXER — 2026-06-20T12:08:33.365387
+======================================================================
+
+[1/3] Analyzing patterns...
+  Overall F1: 85.7% (trend: stable)
+  FP hotspots: 5
+    - missing_index: FP=14, P=56.2%
+    - missing_not_null: FP=10, P=47.4%
+    - missing_unique: FP=5, P=28.6%
+  FN hotspots: 3
+    - missing_unique: FN=2, R=50.0%
+    - missing_check: FN=2, R=87.5%
+    - naming_violation: FN=1, R=97.8%
+
+[2/3] Fixing FP hotspots...
+  FP analysis (report-only, no confidence changes):
+    ⚠ missing_index: FP=14, P=56.2% — needs logic review (not confidence)
+    ⚠ missing_not_null: FP=10, P=47.4% — needs logic review (not confidence)
+    ⚠ missing_unique: FP=5, P=28.6% — needs logic review (not confidence)
+
+[3/3] Fixing FN hotspots...
+  FN analysis (report-only, no confidence changes):
+    ⚠ missing_unique: FN=2, R=50.0% — needs logic review
+
+✓ Applied 4 fixes
+  Log: /home/ihxsan/projects/DB-Doc/auditbot/tests/auto_fix_log.json
+[2026-06-20 12:08:33] === CRON RUN END ===
+[2026-06-20 18:00:01] === CRON RUN START ===
+
+======================================================================
+  OPTIMIZER ITERATION #1 — 2026-06-20T18:00:01.378496
+======================================================================
+
+[1/3] Running continuous_test.py (LLM full pipeline)...
+      ecommerce       TP: 17 FP:10 FN: 0 P:63% R:100% F1:77% (97s)
+      saas            TP: 25 FP: 5 FN: 1 P:83% R:96% F1:89% (83s)
+      hospital        TP: 17 FP: 7 FN: 2 P:71% R:89% F1:79% (77s)
+      clean           TP:  0 FP: 2 FN: 0 P:0% R:0% F1:0% (11s)
+      inventory       TP: 22 FP: 5 FN: 1 P:81% R:96% F1:88% (89s)
+      social          TP: 45 FP: 8 FN: 1 P:85% R:98% F1:91% (165s)
+    
+      Run #19: F1=85.7% (prev: 85.9%, DOWN 0.2%)
+    
+    ==================================================
+      AUDITBOT ACCURACY RUN #19
+      2026-06-20T18:08:43.923588
+    ==================================================
+      Precision: 77.3%
+      Recall:    96.2%
+      F1 Score:  85.7%
+      TP:126 FP:37 FN:5 / 131 expected
+      Duration:  522s
+    ==================================================
+    
+      Per-type:
+        data_type_mismatch           P:100% R:100% F1:100%
+        duplicate_index              P:100% R:100% F1:100%
+        missing_check                P:74% R:88% F1:80%
+        missing_default              P:50% R:100% F1:67%
+        missing_foreign_key          P:96% R:100% F1:98%
+        missing_index                P:58% R:100% F1:73%
+        missing_not_null             P:45% R:100% F1:62%
+        missing_primary_key          P:100% R:100% F1:100%
+        missing_unique               P:29% R:50% F1:36%
+        naming_violation             P:98% R:98% F1:98%
+    
+      📉 TREND: F1 declining over last 3 runs: ['85.9%', '85.9%', '85.7%']
+
+[2/3] Analyzing results...
+  Last run: P=77.3% R=96.2% F1=85.7%
+
+[3/3] Checking for regressions...
+  ✓ No regression vs 3-run average
+
+  📊 Recurring FP patterns (>=3 runs):
+    - ecommerce: avg F1=77.3%, occurrences=3
+    - saas: avg F1=89.3%, occurrences=3
+    - hospital: avg F1=79.1%, occurrences=3
+    - inventory: avg F1=88.0%, occurrences=3
+    - social: avg F1=91.4%, occurrences=3
+  📉 TREND: F1 turun 3 run berturut-turut: ['85.9%', '85.9%', '85.7%']
+
+======================================================================
+  AUTO-FIXER — 2026-06-20T18:08:44.222932
+======================================================================
+
+[1/3] Analyzing patterns...
+  Overall F1: 85.7% (trend: stable)
+  FP hotspots: 5
+    - missing_index: FP=13, P=58.1%
+    - missing_not_null: FP=11, P=45.0%
+    - missing_unique: FP=5, P=28.6%
+  FN hotspots: 3
+    - missing_unique: FN=2, R=50.0%
+    - missing_check: FN=2, R=87.5%
+    - naming_violation: FN=1, R=97.8%
+
+[2/3] Fixing FP hotspots...
+  FP analysis (report-only, no confidence changes):
+    ⚠ missing_index: FP=13, P=58.1% — needs logic review (not confidence)
+    ⚠ missing_not_null: FP=11, P=45.0% — needs logic review (not confidence)
+    ⚠ missing_unique: FP=5, P=28.6% — needs logic review (not confidence)
+
+[3/3] Fixing FN hotspots...
+  FN analysis (report-only, no confidence changes):
+    ⚠ missing_unique: FN=2, R=50.0% — needs logic review
+
+✓ Applied 4 fixes
+  Log: /home/ihxsan/projects/DB-Doc/auditbot/tests/auto_fix_log.json
+[2026-06-20 18:08:44] === CRON RUN END ===

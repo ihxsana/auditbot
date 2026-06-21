@@ -1,0 +1,329 @@
+{
+  "run_at": "2026-06-19T22:53:39.502391",
+  "overall": {
+    "true_positives": 59,
+    "false_positives": 21,
+    "false_negatives": 0,
+    "precision": 0.738,
+    "recall": 1.0,
+    "f1": 0.849
+  },
+  "per_schema": [
+    {
+      "schema": "ecommerce",
+      "metrics": {
+        "true_positives": 6,
+        "false_positives": 5,
+        "false_negatives": 0,
+        "precision": 0.545,
+        "recall": 1.0,
+        "f1": 0.706,
+        "missed": [],
+        "false_positive_details": [
+          {
+            "id": "issue_001",
+            "type": "naming_violation",
+            "table": "users",
+            "column": "userid",
+            "severity": "low",
+            "confidence": 1.0,
+            "reason": "Column 'userId' uses camelCase instead of snake_case ('user_id').",
+            "impact": "Inconsistent naming convention across the schema.",
+            "suggested_fix": "ALTER TABLE public.users RENAME COLUMN userid TO user_id;"
+          },
+          {
+            "id": "issue_005",
+            "type": "missing_not_null",
+            "table": "order_items",
+            "column": "quantity",
+            "severity": "medium",
+            "confidence": 0.9,
+            "reason": "Column 'quantity' is business-critical, should NOT NULL.",
+            "impact": "Allows records with undefined quantity.",
+            "suggested_fix": "ALTER TABLE public.order_items ALTER COLUMN quantity SET NOT NULL;"
+          },
+          {
+            "id": "issue_006",
+            "type": "missing_check",
+            "table": "orders",
+            "column": "total_amount",
+            "severity": "medium",
+            "confidence": 0.9,
+            "reason": "Column 'total_amount' must be positive but has no CHECK.",
+            "impact": "Allows invalid total_amount values.",
+            "suggested_fix": "ALTER TABLE public.orders ADD CONSTRAINT chk_orders_total_amount CHECK (total_amount > 0);"
+          },
+          {
+            "id": "issue_007",
+            "type": "missing_check",
+            "table": "orders",
+            "column": "status",
+            "severity": "medium",
+            "confidence": 0.85,
+            "reason": "Column 'status' needs CHECK constraint.",
+            "impact": "Allows invalid 'status' values.",
+            "suggested_fix": "ALTER TABLE public.orders ADD CONSTRAINT chk_orders_status CHECK (status IN ('pending', 'processing', 'shipped', 'delivered', 'cancelled'));"
+          },
+          {
+            "id": "issue_008",
+            "type": "missing_check",
+            "table": "order_items",
+            "column": "unit_price",
+            "severity": "medium",
+            "confidence": 0.9,
+            "reason": "Column 'unit_price' must be positive but has no CHECK.",
+            "impact": "Allows invalid unit_price values.",
+            "suggested_fix": "ALTER TABLE public.order_items ADD CONSTRAINT chk_order_items_unit_price CHECK (unit_price > 0);"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "saas",
+      "metrics": {
+        "true_positives": 15,
+        "false_positives": 2,
+        "false_negatives": 0,
+        "precision": 0.882,
+        "recall": 1.0,
+        "f1": 0.938,
+        "missed": [],
+        "false_positive_details": [
+          {
+            "id": "issue_009",
+            "type": "naming_violation",
+            "table": "subscriptions",
+            "column": "paymentmethod",
+            "severity": "low",
+            "confidence": 1.0,
+            "reason": "Column 'paymentMethod' uses camelCase instead of snake_case ('payment_method').",
+            "impact": "Inconsistent naming convention across the schema.",
+            "suggested_fix": "ALTER TABLE public.subscriptions RENAME COLUMN paymentmethod TO payment_method;"
+          },
+          {
+            "id": "issue_016",
+            "type": "missing_check",
+            "table": "subscriptions",
+            "column": "status",
+            "severity": "medium",
+            "confidence": 0.85,
+            "reason": "Column 'status' needs CHECK constraint.",
+            "impact": "Allows invalid 'status' values.",
+            "suggested_fix": "ALTER TABLE public.subscriptions ADD CONSTRAINT chk_subscriptions_status CHECK (status IN ('active', 'inactive'));"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "hospital",
+      "metrics": {
+        "true_positives": 7,
+        "false_positives": 6,
+        "false_negatives": 0,
+        "precision": 0.538,
+        "recall": 1.0,
+        "f1": 0.7,
+        "missed": [],
+        "false_positive_details": [
+          {
+            "id": "issue_004",
+            "type": "missing_not_null",
+            "table": "patients",
+            "column": "status",
+            "severity": "medium",
+            "confidence": 0.9,
+            "reason": "Column 'status' is business-critical, should NOT NULL.",
+            "impact": "Allows records with undefined status.",
+            "suggested_fix": "ALTER TABLE public.patients ALTER COLUMN status SET NOT NULL;"
+          },
+          {
+            "id": "issue_006",
+            "type": "missing_not_null",
+            "table": "prescriptions",
+            "column": "quantity",
+            "severity": "medium",
+            "confidence": 0.9,
+            "reason": "Column 'quantity' is business-critical, should NOT NULL.",
+            "impact": "Allows records with undefined quantity.",
+            "suggested_fix": "ALTER TABLE public.prescriptions ALTER COLUMN quantity SET NOT NULL;"
+          },
+          {
+            "id": "issue_008",
+            "type": "missing_check",
+            "table": "patients",
+            "column": "status",
+            "severity": "medium",
+            "confidence": 0.85,
+            "reason": "Column 'status' needs CHECK constraint.",
+            "impact": "Allows invalid 'status' values.",
+            "suggested_fix": "ALTER TABLE public.patients ADD CONSTRAINT chk_patients_status CHECK (status IN ('active', 'inactive'));"
+          },
+          {
+            "id": "issue_009",
+            "type": "missing_check",
+            "table": "appointments",
+            "column": "fee",
+            "severity": "medium",
+            "confidence": 0.9,
+            "reason": "Column 'fee' cannot be negative but has no CHECK.",
+            "impact": "Allows invalid fee values.",
+            "suggested_fix": "ALTER TABLE public.appointments ADD CONSTRAINT chk_appointments_fee CHECK (fee >= 0);"
+          },
+          {
+            "id": "issue_010",
+            "type": "missing_check",
+            "table": "appointments",
+            "column": "status",
+            "severity": "medium",
+            "confidence": 0.85,
+            "reason": "Column 'status' needs CHECK constraint.",
+            "impact": "Allows invalid 'status' values.",
+            "suggested_fix": "ALTER TABLE public.appointments ADD CONSTRAINT chk_appointments_status CHECK (status IN ('active', 'inactive'));"
+          },
+          {
+            "id": "issue_013",
+            "type": "missing_check",
+            "table": "billing",
+            "column": "total_amount",
+            "severity": "medium",
+            "confidence": 0.9,
+            "reason": "Column 'total_amount' must be positive but has no CHECK.",
+            "impact": "Allows invalid total_amount values.",
+            "suggested_fix": "ALTER TABLE public.billing ADD CONSTRAINT chk_billing_total_amount CHECK (total_amount > 0);"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "clean",
+      "metrics": {
+        "true_positives": 0,
+        "false_positives": 1,
+        "false_negatives": 0,
+        "precision": 0.0,
+        "recall": 0,
+        "f1": 0,
+        "missed": [],
+        "false_positive_details": [
+          {
+            "id": "issue_001",
+            "type": "missing_check",
+            "table": "posts",
+            "column": "status",
+            "severity": "medium",
+            "confidence": 0.85,
+            "reason": "Column 'status' needs CHECK constraint.",
+            "impact": "Allows invalid 'status' values.",
+            "suggested_fix": "ALTER TABLE public.posts ADD CONSTRAINT chk_posts_status CHECK (status IN ('active', 'inactive'));"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "inventory",
+      "metrics": {
+        "true_positives": 10,
+        "false_positives": 6,
+        "false_negatives": 0,
+        "precision": 0.625,
+        "recall": 1.0,
+        "f1": 0.769,
+        "missed": [],
+        "false_positive_details": [
+          {
+            "id": "issue_005",
+            "type": "naming_violation",
+            "table": "purchase_order_items",
+            "column": "unitcost",
+            "severity": "low",
+            "confidence": 1.0,
+            "reason": "Column 'unitCost' uses camelCase instead of snake_case ('unit_cost').",
+            "impact": "Inconsistent naming convention across the schema.",
+            "suggested_fix": "ALTER TABLE public.purchase_order_items RENAME COLUMN unitcost TO unit_cost;"
+          },
+          {
+            "id": "issue_007",
+            "type": "missing_not_null",
+            "table": "inventory",
+            "column": "quantity",
+            "severity": "medium",
+            "confidence": 0.9,
+            "reason": "Column 'quantity' is business-critical, should NOT NULL.",
+            "impact": "Allows records with undefined quantity.",
+            "suggested_fix": "ALTER TABLE public.inventory ALTER COLUMN quantity SET NOT NULL;"
+          },
+          {
+            "id": "issue_009",
+            "type": "missing_not_null",
+            "table": "purchase_order_items",
+            "column": "quantity",
+            "severity": "medium",
+            "confidence": 0.9,
+            "reason": "Column 'quantity' is business-critical, should NOT NULL.",
+            "impact": "Allows records with undefined quantity.",
+            "suggested_fix": "ALTER TABLE public.purchase_order_items ALTER COLUMN quantity SET NOT NULL;"
+          },
+          {
+            "id": "issue_011",
+            "type": "missing_check",
+            "table": "products",
+            "column": "status",
+            "severity": "medium",
+            "confidence": 0.85,
+            "reason": "Column 'status' needs CHECK constraint.",
+            "impact": "Allows invalid 'status' values.",
+            "suggested_fix": "ALTER TABLE public.products ADD CONSTRAINT chk_products_status CHECK (status IN ('active', 'inactive'));"
+          },
+          {
+            "id": "issue_013",
+            "type": "missing_check",
+            "table": "suppliers",
+            "column": "rating",
+            "severity": "medium",
+            "confidence": 0.9,
+            "reason": "Column 'rating' cannot be negative but has no CHECK.",
+            "impact": "Allows invalid rating values.",
+            "suggested_fix": "ALTER TABLE public.suppliers ADD CONSTRAINT chk_suppliers_rating CHECK (rating >= 0);"
+          },
+          {
+            "id": "issue_014",
+            "type": "missing_check",
+            "table": "purchase_orders",
+            "column": "status",
+            "severity": "medium",
+            "confidence": 0.85,
+            "reason": "Column 'status' needs CHECK constraint.",
+            "impact": "Allows invalid 'status' values.",
+            "suggested_fix": "ALTER TABLE public.purchase_orders ADD CONSTRAINT chk_purchase_orders_status CHECK (status IN ('pending', 'processing', 'shipped', 'delivered', 'cancelled'));"
+          }
+        ]
+      }
+    },
+    {
+      "schema": "social",
+      "metrics": {
+        "true_positives": 21,
+        "false_positives": 1,
+        "false_negatives": 0,
+        "precision": 0.955,
+        "recall": 1.0,
+        "f1": 0.977,
+        "missed": [],
+        "false_positive_details": [
+          {
+            "id": "issue_022",
+            "type": "missing_check",
+            "table": "hashtags",
+            "column": "usagecount",
+            "severity": "medium",
+            "confidence": 0.9,
+            "reason": "Column 'usagecount' cannot be negative but has no CHECK.",
+            "impact": "Allows invalid usagecount values.",
+            "suggested_fix": "ALTER TABLE public.hashtags ADD CONSTRAINT chk_hashtags_usagecount CHECK (usagecount >= 0);"
+          }
+        ]
+      }
+    }
+  ],
+  "missed_types": {}
+}

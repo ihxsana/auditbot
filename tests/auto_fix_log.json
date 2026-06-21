@@ -1,0 +1,201 @@
+[
+  {
+    "timestamp": "2026-06-20T06:35:19.545953",
+    "baseline_f1": 0.837,
+    "fixes": [
+      {
+        "type": "confidence_increase",
+        "issue_type": "missing_not_null",
+        "old_confidence": 0.9,
+        "new_confidence": 0.9500000000000001,
+        "reason": "Low precision (37.5%) for missing_not_null"
+      },
+      {
+        "type": "confidence_increase",
+        "issue_type": "missing_not_null",
+        "old_confidence": 0.85,
+        "new_confidence": 0.9,
+        "reason": "Low precision (37.5%) for missing_not_null"
+      },
+      {
+        "type": "confidence_increase",
+        "issue_type": "missing_index",
+        "old_confidence": 0.95,
+        "new_confidence": 0.99,
+        "reason": "Low precision (58.1%) for missing_index"
+      },
+      {
+        "type": "confidence_increase",
+        "issue_type": "missing_check",
+        "old_confidence": 0.9,
+        "new_confidence": 0.9500000000000001,
+        "reason": "Low precision (59.3%) for missing_check"
+      },
+      {
+        "type": "confidence_increase",
+        "issue_type": "missing_check",
+        "old_confidence": 0.85,
+        "new_confidence": 0.9,
+        "reason": "Low precision (59.3%) for missing_check"
+      },
+      {
+        "type": "confidence_increase",
+        "issue_type": "missing_check",
+        "old_confidence": 0.85,
+        "new_confidence": 0.9,
+        "reason": "Low precision (59.3%) for missing_check"
+      },
+      {
+        "type": "confidence_decrease",
+        "issue_type": "missing_unique",
+        "old_confidence": 0.9,
+        "new_confidence": 0.87,
+        "reason": "Low recall (75.0%) for missing_unique"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-06-20T06:46:43.618068",
+    "baseline_f1": 0.815,
+    "fixes": [
+      {
+        "type": "confidence_increase",
+        "issue_type": "missing_index",
+        "old_confidence": 0.99,
+        "new_confidence": 0.99,
+        "reason": "Low precision (50.0%) for missing_index"
+      },
+      {
+        "type": "confidence_increase",
+        "issue_type": "missing_check",
+        "old_confidence": 0.9500000000000001,
+        "new_confidence": 0.99,
+        "reason": "Low precision (59.3%) for missing_check"
+      },
+      {
+        "type": "confidence_increase",
+        "issue_type": "missing_check",
+        "old_confidence": 0.9,
+        "new_confidence": 0.9500000000000001,
+        "reason": "Low precision (59.3%) for missing_check"
+      },
+      {
+        "type": "confidence_increase",
+        "issue_type": "missing_check",
+        "old_confidence": 0.9,
+        "new_confidence": 0.9500000000000001,
+        "reason": "Low precision (59.3%) for missing_check"
+      },
+      {
+        "type": "confidence_increase",
+        "issue_type": "missing_not_null",
+        "old_confidence": 0.9500000000000001,
+        "new_confidence": 0.99,
+        "reason": "Low precision (35.7%) for missing_not_null"
+      },
+      {
+        "type": "confidence_increase",
+        "issue_type": "missing_not_null",
+        "old_confidence": 0.9,
+        "new_confidence": 0.9500000000000001,
+        "reason": "Low precision (35.7%) for missing_not_null"
+      },
+      {
+        "type": "confidence_decrease",
+        "issue_type": "missing_index",
+        "old_confidence": 0.99,
+        "new_confidence": 0.96,
+        "reason": "Low recall (72.2%) for missing_index"
+      },
+      {
+        "type": "confidence_decrease",
+        "issue_type": "missing_unique",
+        "old_confidence": 0.87,
+        "new_confidence": 0.84,
+        "reason": "Low recall (0.0%) for missing_unique"
+      },
+      {
+        "type": "confidence_decrease",
+        "issue_type": "missing_not_null",
+        "old_confidence": 0.9500000000000002,
+        "new_confidence": 0.9200000000000002,
+        "reason": "Low recall (55.6%) for missing_not_null"
+      },
+      {
+        "type": "confidence_decrease",
+        "issue_type": "missing_not_null",
+        "old_confidence": 0.9,
+        "new_confidence": 0.87,
+        "reason": "Low recall (55.6%) for missing_not_null"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-06-20T12:08:33.366592",
+    "baseline_f1": 0.857,
+    "fixes": [
+      {
+        "type": "fp_report",
+        "issue_type": "missing_index",
+        "fp_count": 14,
+        "precision": 0.5625,
+        "recommendation": "Review detection logic in _post_process_issues, not confidence threshold"
+      },
+      {
+        "type": "fp_report",
+        "issue_type": "missing_not_null",
+        "fp_count": 10,
+        "precision": 0.47368421052631576,
+        "recommendation": "Review detection logic in _post_process_issues, not confidence threshold"
+      },
+      {
+        "type": "fp_report",
+        "issue_type": "missing_unique",
+        "fp_count": 5,
+        "precision": 0.2857142857142857,
+        "recommendation": "Review detection logic in _post_process_issues, not confidence threshold"
+      },
+      {
+        "type": "fn_report",
+        "issue_type": "missing_unique",
+        "fn_count": 2,
+        "recall": 0.5,
+        "recommendation": "Review detection logic in _post_process_issues"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-06-20T18:08:44.224593",
+    "baseline_f1": 0.857,
+    "fixes": [
+      {
+        "type": "fp_report",
+        "issue_type": "missing_index",
+        "fp_count": 13,
+        "precision": 0.5806451612903226,
+        "recommendation": "Review detection logic in _post_process_issues, not confidence threshold"
+      },
+      {
+        "type": "fp_report",
+        "issue_type": "missing_not_null",
+        "fp_count": 11,
+        "precision": 0.45,
+        "recommendation": "Review detection logic in _post_process_issues, not confidence threshold"
+      },
+      {
+        "type": "fp_report",
+        "issue_type": "missing_unique",
+        "fp_count": 5,
+        "precision": 0.2857142857142857,
+        "recommendation": "Review detection logic in _post_process_issues, not confidence threshold"
+      },
+      {
+        "type": "fn_report",
+        "issue_type": "missing_unique",
+        "fn_count": 2,
+        "recall": 0.5,
+        "recommendation": "Review detection logic in _post_process_issues"
+      }
+    ]
+  }
+]

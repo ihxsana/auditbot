@@ -218,10 +218,11 @@ def run_auditbot(db_uri: str, schema_name: str, status_callback=None) -> dict:
         status="completed",
         stop_reason=stop_reason,
         total_issues=sum(it["issue_report"]["summary"]["total"] for it in all_iterations),
-        total_actions=len(all_sql_generated)
+        total_actions=len(all_sql_generated),
+        report_data=final_report
     )
     repo.log_audit_event(session_uid, "scan_completed", "agent",
                          details=f"Stop reason: {stop_reason}")
 
-    log("\n🎉 DB-Doctor complete!")
+    log("\n✅ DB-Doctor complete!")
     return final_report

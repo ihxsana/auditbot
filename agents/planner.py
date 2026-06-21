@@ -42,7 +42,12 @@ SPECIFIC PATTERNS:
 1. MISSING FK: Prepend DELETE to remove orphaned rows.
    Example: `DELETE FROM <table> WHERE <fk_col> NOT IN (SELECT id FROM <parent_table>); ALTER TABLE <table> ADD CONSTRAINT ... FOREIGN KEY ...`
 
-2. DATA TYPE -> NUMERIC: Prepend UPDATE to fix non-numeric data.
+2. ORPHANED FK DATA FIX (dirty_data): When fixing orphaned FK references (e.g., category_id = 99 where 99 doesn't exist), UPDATE to a VALID existing ID, not NULL.
+   - WRONG: `UPDATE products SET category_id = NULL WHERE category_id = 99;`
+   - RIGHT: `UPDATE products SET category_id = (SELECT MIN(id) FROM categories) WHERE category_id = 99;`
+   - This preserves NOT NULL integrity and keeps the data meaningful.
+
+3. DATA TYPE -> NUMERIC: Prepend UPDATE to fix non-numeric data.
    Example: `UPDATE <table> SET <col> = '0' WHERE <col> !~ '^-?[0-9]+(\\.[0-9]+)?$'; ALTER TABLE <table> ALTER COLUMN <col> TYPE DECIMAL(15,2) USING <col>::numeric;`
 
 3. DATA TYPE -> BOOLEAN: Prepend UPDATE to fix invalid booleans.
@@ -234,6 +239,67 @@ class OptimizationPlannerAgent:
                                 )
                                 action["sql"] = dedup + sql
                                 logger.info(f"Safety: Prepended dedup to {action['action_id']} for {table}.{column}")
+
+                        # 3. Orphaned FK fix: replace SET NULL with SET to valid default ID
+                        # If an action sets an FK column to NULL to clean orphaned refs, it will
+                        # conflict with a later NOT NULL constraint. Use a valid ID instead.
+                        if issue_type == "dirty_data" and column:
+                            # Detect pattern: SET <fk_col> = NULL
+                            null_fix_pattern = re.compile(
+                                rf'SET\s+{re.escape(column)}\s*=\s*NULL\b',
+                                re.IGNORECASE
+                            )
+                            if null_fix_pattern.search(sql):
+                                # Replace with SET <fk_col> = (SELECT MIN(id) FROM <parent>)
+                                # Infer parent table from column name (e.g. category_id -> categories)
+                                parent_guess = column.replace("_id", "")
+                                # Common pluralization
+                                if parent_guess.endswith("y"):
+                                    parent_table = parent_guess[:-1] + "ies"
+                                elif parent_guess.endswith("s"):
+                                    parent_table = parent_guess
+                                else:
+                                    parent_table = parent_guess + "s"
+                                new_sql = null_fix_pattern.sub(
+                                    f"SET {column} = (SELECT MIN(id) FROM public.{parent_table})",
+                                    sql
+                                )
+                                action["sql"] = new_sql
+                                logger.info(f"Safety: Replaced SET {column}=NULL with valid default ID for {action['action_id']}")
+
+                        # 4. ADD CHECK constraint without dirty data cleanup → prepend cleanup
+                        if issue_type == "missing_check" and "ADD CONSTRAINT" in sql_upper and "CHECK" in sql_upper:
+                            if column and table:
+                                # Detect if the check is for numeric > 0 / >= 0
+                                numeric_check = re.search(
+                                    rf'CHECK\s*\(\s*{re.escape(column)}\s*(>|>=)\s*0\s*\)',
+                                    sql, re.IGNORECASE
+                                )
+                                if numeric_check and "UPDATE" not in sql_upper and "DELETE" not in sql_upper:
+                                    op = numeric_check.group(1)
+                                    if op == ">":
+                                        cleanup = f"UPDATE public.{table} SET {column} = 1 WHERE {column} <= 0 OR {column} IS NULL; "
+                                    else:
+                                        cleanup = f"UPDATE public.{table} SET {column} = 0 WHERE {column} < 0 OR {column} IS NULL; "
+                                    action["sql"] = cleanup + sql
+                                    logger.info(f"Safety: Prepended numeric cleanup to {action['action_id']} for {table}.{column}")
+
+                                # Detect if the check is for IN (...) enum constraint
+                                enum_check = re.search(
+                                    rf'CHECK\s*\(\s*{re.escape(column)}\s+IN\s*\(',
+                                    sql, re.IGNORECASE
+                                )
+                                if enum_check and "UPDATE" not in sql_upper and "DELETE" not in sql_upper:
+                                    # Extract first valid value from IN list
+                                    in_vals = re.search(r"IN\s*\(\s*'([^']+)'", sql, re.IGNORECASE)
+                                    default_val = in_vals.group(1) if in_vals else "unknown"
+                                    # Build cleanup: delete rows with values not in the list
+                                    in_list_match = re.search(r'IN\s*\(([^)]+)\)', sql, re.IGNORECASE)
+                                    if in_list_match:
+                                        in_list = in_list_match.group(1)
+                                        cleanup = f"UPDATE public.{table} SET {column} = '{default_val}' WHERE {column} NOT IN ({in_list}) OR {column} IS NULL; "
+                                        action["sql"] = cleanup + sql
+                                        logger.info(f"Safety: Prepended enum cleanup to {action['action_id']} for {table}.{column}")
 
                     logger.info(f"Planner succeeded: {len(result['actions'])} actions generated (coverage: {len(all_issue_ids)}/{len(all_issue_ids)})")
                     return result

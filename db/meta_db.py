@@ -25,6 +25,7 @@ _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS scan_sessions (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     session_uid     TEXT    NOT NULL UNIQUE,
+    session_name    TEXT,
     db_uri_hash     TEXT    NOT NULL,
     db_display      TEXT    DEFAULT '',
     schema_name     TEXT    DEFAULT 'public',
