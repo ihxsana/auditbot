@@ -1061,34 +1061,35 @@ class SchemaAnalystAgent:
                 if base.endswith('y') and len(base) > 1:
                     candidates.append(base[:-1] + 'ies')
                 ref_table = next((t for t in candidates if t in defined_tables), None)
-                if ref_table and ref_table != table_name:
-                    # Skip self-reference columns (e.g., parent_id, manager_id within same table)
-                    if col_name_lower in ("parent_id", "manager_id", "supervisor_id", "reports_to"):
+                if ref_table:
+                    # Self-reference columns: parent_id/parentId still need FK constraint
+                    # (e.g., comments.parentId in SOCIAL)
+                    if ref_table == table_name:
+                        if col_name_lower in ("parent_id", "parentid"):
+                            pass  # Self-referencing FK should be flagged
+                        else:
+                            continue  # Other self-references (manager_id) skip
+                else:
+                    # Self-reference fallback: parentId/parent_id → same table
+                    if col_name_lower in ("parent_id", "parentid"):
+                        ref_table = table_name
+                    else:
                         continue
-                    # Skip if the foreign key constraint is actually declared inline or table-level in DDL.
-                    # We check col_body for "FOREIGN KEY" referencing this column or table-level referencing.
-                    # Wait, posts.user_id in CLEAN has table constraint: FOREIGN KEY (user_id) REFERENCES users(id)
-                    # Let's inspect if our regex (?!.*FOREIGN\s+KEY) failed.
-                    # In CLEAN DDL:
-                    #   FOREIGN KEY (user_id) REFERENCES users(id)
-                    # This is on a separate line. The col_match regex is:
-                    #   [\s,](\w*[Ii]d)\s+(INTEGER|INT|BIGINT|SMALLINT|SERIAL)(?![^(]*\bFOREIGN\s+KEY)
-                    # This matches the column definition line '    user_id INTEGER NOT NULL,' which itself doesn't contain FOREIGN KEY.
-                    # So it gets matched as missing_foreign_key!
-                    # We must check if a foreign key is explicitly declared for this column anywhere in the table body.
-                    has_fk_decl = bool(re.search(
-                        rf'\bFOREIGN\s+KEY\s*\(\s*{re.escape(col_name_raw)}\s*\)\s*REFERENCES\b',
-                        col_body, re.IGNORECASE
-                    ))
-                    if has_fk_decl:
-                        continue
-                    _add_issue(
-                        table=table_name, column=col_name_raw,
-                        issue_type="missing_foreign_key", severity="medium", confidence=0.95,
-                        reason=f"Column '{col_name_raw}' in '{table_name}' appears to reference '{ref_table}' but has no FOREIGN KEY constraint.",
-                        impact=f"Without a FK constraint, orphaned '{col_name_raw}' values can accumulate, breaking referential integrity.",
-                        fix=f"ALTER TABLE public.{table_name} ADD CONSTRAINT fk_{table_name}_{col_name_lower} FOREIGN KEY ({col_name_raw}) REFERENCES public.{ref_table}(id);"
-                    )
+
+                # Skip if the foreign key constraint is declared in DDL
+                has_fk_decl = bool(re.search(
+                    rf'\bFOREIGN\s+KEY\s*\(\s*{re.escape(col_name_raw)}\s*\)\s*REFERENCES\b',
+                    col_body, re.IGNORECASE
+                ))
+                if has_fk_decl:
+                    continue
+                _add_issue(
+                    table=table_name, column=col_name_raw,
+                    issue_type="missing_foreign_key", severity="medium", confidence=0.95,
+                    reason=f"Column '{col_name_raw}' in '{table_name}' appears to reference '{ref_table}' but has no FOREIGN KEY constraint.",
+                    impact=f"Without a FK constraint, orphaned '{col_name_raw}' values can accumulate, breaking referential integrity.",
+                    fix=f"ALTER TABLE public.{table_name} ADD CONSTRAINT fk_{table_name}_{col_name_lower} FOREIGN KEY ({col_name_raw}) REFERENCES public.{ref_table}(id);"
+                )
 
         # ── 11. DETECT MISSING INDEX ON FK COLUMNS ──
         # Once we know FK columns exist (rule 10 or LLM), check if they have an index.
@@ -1176,8 +1177,13 @@ class SchemaAnalystAgent:
             ):
                 col_name_raw = col_match.group(1)
                 col_name_lower = col_name_raw.lower()
-                if col_name_lower == 'id' or col_name_lower == 'parent_id':
+                if col_name_lower == 'id':
                     continue
+                is_self_ref = (
+                    col_name_lower == 'parent_id' or
+                    col_name_lower == 'parentid' or
+                    (table_name.lower() in col_name_lower and col_name_lower.endswith('_id'))
+                )
                 if col_name_lower.endswith('_id'):
                     base = col_name_lower[:-3]
                 elif col_name_lower.endswith('id'):
@@ -1202,11 +1208,22 @@ class SchemaAnalystAgent:
                     "emp": ("employees", "employee"),
                     "org": ("organizations", "organization"),
                     "config": ("configurations", "configuration"),
+                    # Social/relationship FK patterns: followerId/followingId → users
+                    "follower": ("users", "followers", "follower"),
+                    "following": ("users", "followings", "following"),
+                    # tagId → hashtags
+                    "tag": ("hashtags", "tags", "tag"),
+                    # parentId → self-reference
+                    "parent": (),
                 }
                 if base in ABBREV_MAP:
                     candidates.extend(ABBREV_MAP[base])
                 ref_table = next((t for t in candidates if t in defined_tables), None)
-                if ref_table and ref_table != table_name:
+                # Self-referencing FK fallback: parentId/parent_id → same table
+                if not ref_table and is_self_ref:
+                    ref_table = table_name  # self-reference
+                # Self-referencing FK or cross-table FK
+                if ref_table:  # ref_table matches (same table allowed for self-ref)
                     fk_columns_per_table.setdefault(table_name.lower(), set()).add(col_name_lower)
 
         for section in table_sections_11:
@@ -1543,7 +1560,6 @@ class SchemaAnalystAgent:
             "missing_primary_key",
             "data_type_mismatch",
             "duplicate_index",
-            "missing_foreign_key",
             "missing_not_null",
             "missing_unique",
             "missing_index",
@@ -1698,14 +1714,26 @@ class SchemaAnalystAgent:
 
             dropped = False
 
-            # Rule: If a table has missing_primary_key, suppress missing_index on FK columns
-            # (join table FK columns are typically part of composite PK, not standalone index)
+            # Rule: suppress missing_index on bridge tables (missing_primary_key) ONLY if
+            # the table has no NOT NULL constraints — meaning it's a bare join table
+            # where FK columns are implicitly covered by composite PK intent.
+            # Active join tables (with NOT NULL or DEFAULT constraints) still need indexes.
             if itype == "missing_index" and col:
                 table_pk_missing = (tbl, "missing_primary_key") in type_count_per_table
                 if table_pk_missing and (col.endswith('_id') or (col.endswith('id') and col.lower() != 'id')):
-                    dropped = True
-                    ddl_dropped += 1
-                    logger.info(f"[DDL-AWARE] Drop missing_index on {tbl}.{col} — table has missing_primary_key (composite PK candidate)")
+                    # Check if this table body has any NOT NULL or DEFAULT (indicates active data table)
+                    tbl_has_not_null = False
+                    for ts in re.findall(
+                        r'CREATE\s+TABLE\s+(?:\w+\.)?' + re.escape(tbl) + r'\s*\(([^)]+)\)',
+                        schema_ddl, re.IGNORECASE | re.DOTALL
+                    ):
+                        if 'NOT NULL' in ts.upper() or 'DEFAULT' in ts.upper():
+                            tbl_has_not_null = True
+                            break
+                    if not tbl_has_not_null:
+                        dropped = True
+                        ddl_dropped += 1
+                        logger.info(f"[DDL-AWARE] Drop missing_index on {tbl}.{col} — bare bridge table (no NOT NULL/DEFAULT)")
 
             # Rule: missing_index on columns without FK reference
             if itype == "missing_index" and not dropped:

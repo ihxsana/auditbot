@@ -5823,5 +5823,355 @@
         "fn": 0
       }
     }
+  },
+  {
+    "timestamp": "2026-06-21T12:30:30.824784",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 17,
+      "detected": 17,
+      "tp": 13,
+      "fp": 4,
+      "fn": 4,
+      "precision": 0.765,
+      "recall": 0.765,
+      "f1": 0.765
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 17,
+        "tp": 13,
+        "fp": 4,
+        "fn": 4,
+        "precision": 0.765,
+        "recall": 0.765,
+        "f1": 0.765,
+        "duration_s": 91.0
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_index": {
+        "tp": 2,
+        "fp": 1,
+        "fn": 0
+      },
+      "data_type_mismatch": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_check": {
+        "tp": 3,
+        "fp": 2,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 0,
+        "fp": 1,
+        "fn": 4
+      }
+    }
+  },
+  {
+    "timestamp": "2026-06-21T12:32:52.081820",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 17,
+      "detected": 21,
+      "tp": 17,
+      "fp": 4,
+      "fn": 0,
+      "precision": 0.81,
+      "recall": 1.0,
+      "f1": 0.895
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 21,
+        "tp": 17,
+        "fp": 4,
+        "fn": 0,
+        "precision": 0.81,
+        "recall": 1.0,
+        "f1": 0.895,
+        "duration_s": 90.3
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 4,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_index": {
+        "tp": 2,
+        "fp": 1,
+        "fn": 0
+      },
+      "data_type_mismatch": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_check": {
+        "tp": 3,
+        "fp": 2,
+        "fn": 0
+      }
+    }
+  },
+  {
+    "timestamp": "2026-06-21T12:35:09.874750",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 17,
+      "detected": 21,
+      "tp": 17,
+      "fp": 4,
+      "fn": 0,
+      "precision": 0.81,
+      "recall": 1.0,
+      "f1": 0.895
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 21,
+        "tp": 17,
+        "fp": 4,
+        "fn": 0,
+        "precision": 0.81,
+        "recall": 1.0,
+        "f1": 0.895,
+        "duration_s": 94.1
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_index": {
+        "tp": 2,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 4,
+        "fp": 1,
+        "fn": 0
+      },
+      "data_type_mismatch": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_check": {
+        "tp": 3,
+        "fp": 2,
+        "fn": 0
+      }
+    }
+  },
+  {
+    "timestamp": "2026-06-21T12:44:36.451138",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 131,
+      "detected": 148,
+      "tp": 131,
+      "fp": 17,
+      "fn": 0,
+      "precision": 0.885,
+      "recall": 1.0,
+      "f1": 0.939
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 21,
+        "tp": 17,
+        "fp": 4,
+        "fn": 0,
+        "precision": 0.81,
+        "recall": 1.0,
+        "f1": 0.895,
+        "duration_s": 97.7
+      },
+      {
+        "schema": "saas",
+        "expected": 26,
+        "detected": 27,
+        "tp": 26,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.963,
+        "recall": 1.0,
+        "f1": 0.981,
+        "duration_s": 74.7
+      },
+      {
+        "schema": "hospital",
+        "expected": 19,
+        "detected": 21,
+        "tp": 19,
+        "fp": 2,
+        "fn": 0,
+        "precision": 0.905,
+        "recall": 1.0,
+        "f1": 0.95,
+        "duration_s": 84.8
+      },
+      {
+        "schema": "clean",
+        "expected": 0,
+        "detected": 1,
+        "tp": 0,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "duration_s": 11.3
+      },
+      {
+        "schema": "inventory",
+        "expected": 23,
+        "detected": 26,
+        "tp": 23,
+        "fp": 3,
+        "fn": 0,
+        "precision": 0.885,
+        "recall": 1.0,
+        "f1": 0.939,
+        "duration_s": 94.9
+      },
+      {
+        "schema": "social",
+        "expected": 46,
+        "detected": 52,
+        "tp": 46,
+        "fp": 6,
+        "fn": 0,
+        "precision": 0.885,
+        "recall": 1.0,
+        "f1": 0.939,
+        "duration_s": 160.5
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 45,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 9,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_index": {
+        "tp": 18,
+        "fp": 7,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 24,
+        "fp": 1,
+        "fn": 0
+      },
+      "data_type_mismatch": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_check": {
+        "tp": 16,
+        "fp": 5,
+        "fn": 0
+      },
+      "duplicate_index": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_unique": {
+        "tp": 4,
+        "fp": 1,
+        "fn": 0
+      }
+    }
   }
 ]
