@@ -1714,7 +1714,25 @@ class SchemaAnalystAgent:
 
             dropped = False
 
-            # Rule: suppress missing_index on bridge tables (missing_primary_key) ONLY if
+            # Rule: suppress missing_index on columns with explicit FOREIGN KEY declaration
+            # in tables that HAVE a PRIMARY KEY. Check raw DDL for FOREIGN KEY (column).
+            if itype == "missing_index" and col and not dropped:
+                has_explicit_fk = bool(re.search(
+                    rf'FOREIGN\s+KEY\s*\(\s*{re.escape(col)}\s*\)',
+                    schema_ddl, re.IGNORECASE
+                ))
+                if has_explicit_fk and col not in ("email",):
+                    # Check if this table has PRIMARY KEY in the same DDL block
+                    table_has_pk = bool(re.search(
+                        rf'CREATE\s+TABLE\s+(?:\w+\.)?{re.escape(tbl)}[^;]*\bPRIMARY\s+KEY\b',
+                        schema_ddl, re.IGNORECASE | re.DOTALL
+                    ))
+                    if table_has_pk:
+                        dropped = True
+                        ddl_dropped += 1
+                        logger.info(f"[DDL-AWARE] Drop missing_index on {tbl}.{col} — explicit FK + PK")
+
+            # Rule: suppress missing_index on bare bridge tables (missing_primary_key)
             # the table has no NOT NULL constraints — meaning it's a bare join table
             # where FK columns are implicitly covered by composite PK intent.
             # Active join tables (with NOT NULL or DEFAULT constraints) still need indexes.
