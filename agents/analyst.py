@@ -2010,7 +2010,7 @@ class SchemaAnalystAgent:
             "missing_check",        # rules cover 100%
             "missing_default",      # rules cover 100%
             "missing_foreign_key",  # rules cover 100%
-            # NOT included: dirty_data — LLM-only domain (sample data analysis)
+            "dirty_data",           # rules cover 100% via section 16 INSERT parser
         }
         # Build a set of (table, column, type) keys that originated from rules.
         # We approximate "rule-originated" by checking against known issue
