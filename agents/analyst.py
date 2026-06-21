@@ -1664,7 +1664,312 @@ class SchemaAnalystAgent:
                         fix=f"ALTER TABLE public.{table_name} ALTER COLUMN {col_name} SET DEFAULT CURRENT_TIMESTAMP;"
                     )
 
-        # Final summary log
+        # ── 16. DETECT DIRTY DATA FROM INSERT SAMPLE DATA ──
+        # Parse INSERT INTO statements deterministically.
+        # Uses line-level parse + comma split (no paren-depth issues with NOW()).
+        # Covers: NULL in NOT NULL cols, orphaned FK, negative/non-numeric values,
+        # duplicate emails, empty strings, invalid status, zero quantities.
+        import re as _re
+
+        # -------- Step 1: Build table schema info ----------
+        table_not_null: dict[str, set[str]] = {}
+        table_fk_cols: dict[str, set[str]] = {}
+        for _section in _re.split(r'(?=CREATE\s+TABLE\s)', schema_ddl, flags=re.IGNORECASE):
+            _h = _re.match(r'CREATE\s+TABLE\s+(?:\w+\.)?(\w+)\s*\(', _section.strip(), re.IGNORECASE)
+            if not _h:
+                continue
+            _t = _h.group(1).lower()
+            _ps = _section.find('(')
+            if _ps == -1:
+                continue
+            _d = 0
+            _pe = -1
+            for _ci, _ch in enumerate(_section[_ps:], start=_ps):
+                if _ch == '(':
+                    _d += 1
+                elif _ch == ')':
+                    _d -= 1
+                    if _d == 0:
+                        _pe = _ci
+                        break
+            if _pe == -1:
+                continue
+            _body = _section[_ps+1:_pe]
+            table_not_null[_t] = set()
+            # Simple: split by top-level comma at column definition level
+            # Column defs are separated by commas, but NOT commas inside type parens like NUMERIC(10,2)
+            # We'll just check each line
+            for _line in _body.split(','):
+                _line = _line.strip()
+                if not _line or 'PRIMARY' in _line.upper() or 'FOREIGN' in _line.upper():
+                    continue
+                _parts = _line.split()
+                if len(_parts) >= 2:
+                    _cn = _parts[0].lower()
+                    if _cn == 'id':
+                        continue
+                    if 'NOT NULL' in _line.upper():
+                        table_not_null[_t].add(_cn)
+                    if _cn.endswith('_id'):
+                        table_fk_cols.setdefault(_t, set()).add(_cn)
+
+        # -------- Step 2: Parse INSERT statements ----------
+        # Split DDL by line, find INSERT blocks
+        _lines = schema_ddl.split('\n')
+        _inserts_found: list[tuple[str, list[str], list[list[str]]]] = []
+        # (table_name, column_names_list, [ [row_values], ... ])
+
+        _i = 0
+        while _i < len(_lines):
+            _line = _lines[_i].strip()
+            _m = _re.match(r'INSERT\s+INTO\s+(?:\w+\.)?(\w+)\s*\(', _line, re.IGNORECASE)
+            if _m:
+                _tbl = _m.group(1).lower()
+                # Extract columns from this line
+                _paren_start = _line.find('(')
+                _depth = 0
+                _paren_end = -1
+                for _ci, _ch in enumerate(_line[_paren_start:], start=_paren_start):
+                    if _ch == '(':
+                        _depth += 1
+                    elif _ch == ')':
+                        _depth -= 1
+                        if _depth == 0:
+                            _paren_end = _ci
+                            break
+                if _paren_end == -1:
+                    _i += 1
+                    continue
+                _cols_str = _line[_paren_start+1:_paren_end]
+                _cols = [c.strip().lower() for c in _cols_str.split(',')]
+
+                # Now collect VALUES rows until ;
+                _vals_block_lines = []
+                _i += 1
+                while _i < len(_lines) and ';' not in _lines[_i]:
+                    _vals_block_lines.append(_lines[_i])
+                    _i += 1
+                if _i < len(_lines):
+                    # Line with the semicolon
+                    _vals_block_lines.append(_lines[_i].split(';')[0])
+                _i += 1
+
+                _full_vals_block = ' '.join(l.strip() for l in _vals_block_lines if l.strip())
+                # Remove leading VALUES keyword
+                _full_vals_block = _re.sub(r'^VALUES\s*', '', _full_vals_block, flags=re.IGNORECASE).strip()
+                if _full_vals_block.startswith('(') and _full_vals_block.endswith(')'):
+                    _full_vals_block = _full_vals_block[1:-1]  # strip outer parens
+
+                # Split into rows: ),( or ),
+                _rows = _re.split(r'\)\s*,\s*\(', _full_vals_block)
+
+                _parsed_rows: list[list[str]] = []
+                for _row_text in _rows:
+                    _row_text = _row_text.strip().lstrip('(').rstrip(')').strip()
+                    if not _row_text:
+                        continue
+                    # Parse comma-separated values
+                    _vals = []
+                    _cur = ''
+                    _in_q = False
+                    for _ch in _row_text:
+                        if _ch == "'":
+                            _in_q = not _in_q
+                            _cur += _ch
+                        elif _ch == ',' and not _in_q:
+                            _vals.append(_cur.strip())
+                            _cur = ''
+                        else:
+                            _cur += _ch
+                    if _cur.strip():
+                        _vals.append(_cur.strip())
+                    _parsed_rows.append(_vals)
+
+                if _parsed_rows:
+                    _inserts_found.append((_tbl, _cols, _parsed_rows))
+
+        # -------- Step 3: Build table_ids map (for FK orphan detection) ----------
+        _table_ids: dict[str, set[str]] = {}
+        for _tbl, _cols, _rows in _inserts_found:
+            _id_col = -1
+            for _ci, _c in enumerate(_cols):
+                if _c == 'id':
+                    _id_col = _ci
+                    break
+            if _id_col >= 0:
+                _table_ids[_tbl] = set()
+                for _vals in _rows:
+                    if _id_col < len(_vals):
+                        _table_ids[_tbl].add(_vals[_id_col].strip("'").strip())
+            else:
+                _table_ids[_tbl] = set()
+
+        # -------- Step 4: Run all dirty_data checks ----------
+        FINANCIAL_COLS = {"salary", "amount", "balance", "price", "budget", "fee",
+                          "total_amount", "monthlyprice", "totalamount"}
+
+        for _tbl, _cols, _rows in _inserts_found:
+            _id_idx = -1
+            for _ci, _c in enumerate(_cols):
+                if _c == 'id':
+                    _id_idx = _ci
+                    break
+
+            for _ri, _vals in enumerate(_rows, 1):
+                _row_id = _vals[_id_idx].strip("'") if _id_idx >= 0 and _id_idx < len(_vals) else str(_ri)
+
+                for _ci, _cname in enumerate(_cols):
+                    if _ci >= len(_vals):
+                        continue
+                    _raw = _vals[_ci]
+                    _val = _raw.strip("'").strip()
+
+                    # (a) NULL in NOT NULL column
+                    if _val.upper() == 'NULL' and _cname in table_not_null.get(_tbl, set()):
+                        _add_issue(
+                            table=_tbl, column=_cname,
+                            issue_type="dirty_data", severity="high", confidence=1.0,
+                            reason=f"Row id={_row_id} has NULL in NOT NULL column '{_cname}'.",
+                            impact="Schema constraint violation.",
+                            fix=f"UPDATE {_tbl} SET {_cname} = <default> WHERE id = {_row_id};"
+                        )
+
+                    # (b) Orphaned FK reference
+                    if _cname in table_fk_cols.get(_tbl, set()) and _val.upper() != 'NULL':
+                        _ref_base = _cname.replace('_id', '')
+                        for _cand in [_ref_base, _ref_base + 's', _ref_base + 'es',
+                                      _ref_base[:-1] + 'ies' if _ref_base.endswith('y') else _ref_base]:
+                            if _cand in _table_ids and _val not in _table_ids[_cand]:
+                                _add_issue(
+                                    table=_tbl, column=_cname,
+                                    issue_type="dirty_data", severity="high", confidence=1.0,
+                                    reason=f"Row id={_row_id} references non-existent {_cname}={_val} (not in '{_cand}').",
+                                    impact="Orphaned FK reference.",
+                                    fix=f"UPDATE {_tbl} SET {_cname} = <valid_id> WHERE id = {_row_id};"
+                                )
+                                break
+
+                    # (c) Financial columns: non-numeric or negative
+                    if _cname in FINANCIAL_COLS and _val.upper() != 'NULL' and _val:
+                        try:
+                            _num = float(_val)
+                            if _num < 0:
+                                _add_issue(
+                                    table=_tbl, column=_cname,
+                                    issue_type="dirty_data", severity="high", confidence=1.0,
+                                    reason=f"Row id={_row_id} has negative value '{_val}' in '{_cname}'.",
+                                    impact="Invalid negative financial value.",
+                                    fix=f"UPDATE {_tbl} SET {_cname} = '0' WHERE id = {_row_id};"
+                                )
+                        except ValueError:
+                            _add_issue(
+                                table=_tbl, column=_cname,
+                                issue_type="dirty_data", severity="high", confidence=1.0,
+                                reason=f"Row id={_row_id} has non-numeric value '{_val}' in financial column '{_cname}'.",
+                                impact="Crashes during financial calculations.",
+                                fix=f"UPDATE {_tbl} SET {_cname} = '0' WHERE id = {_row_id};"
+                            )
+
+                    # (d) Negative stock/inventory (INTEGER type)
+                    if _cname in ('stock', 'quantity', 'inventory', 'capacity') and _val.upper() != 'NULL':
+                        try:
+                            _n = int(_val)
+                            if _n < 0:
+                                _add_issue(
+                                    table=_tbl, column=_cname,
+                                    issue_type="dirty_data", severity="high", confidence=1.0,
+                                    reason=f"Row id={_row_id} has negative value '{_val}' in '{_cname}'.",
+                                    impact="Negative inventory is physically impossible.",
+                                    fix=f"UPDATE {_tbl} SET {_cname} = 0 WHERE id = {_row_id};"
+                                )
+                            elif _n == 0 and _cname in ('quantity',):
+                                _add_issue(
+                                    table=_tbl, column=_cname,
+                                    issue_type="dirty_data", severity="high", confidence=1.0,
+                                    reason=f"Row id={_row_id} has zero value in '{_cname}'.",
+                                    impact="Zero quantity is invalid for order items.",
+                                    fix=f"UPDATE {_tbl} SET {_cname} = 1 WHERE id = {_row_id};"
+                                )
+                        except ValueError:
+                            pass
+
+                    # (e) NULL in business-critical non-nullable columns (from DDL)
+                    if _val.upper() == 'NULL' and _cname in ('email', 'name', 'title', 'status', 'payment_method'):
+                        # Only flag if the column is NOT explicity nullable in DDL (not in NOT NULL set doesn't mean nullable)
+                        # Avoid double-counting structural missing_not_null
+                        if _cname not in table_not_null.get(_tbl, set()):
+                            _add_issue(
+                                table=_tbl, column=_cname,
+                                issue_type="dirty_data", severity="high", confidence=0.95,
+                                reason=f"Row id={_row_id} has NULL in business-critical column '{_cname}'.",
+                                impact="Missing critical data causes application failures.",
+                                fix=f"UPDATE {_tbl} SET {_cname} = <default> WHERE id = {_row_id};"
+                            )
+
+                    # (f) Invalid status values
+                    if _cname == 'status' and _val.upper() != 'NULL':
+                        _valid_statuses = {
+                            'active', 'inactive', 'pending', 'processing', 'shipped',
+                            'delivered', 'cancelled', 'completed', 'failed', 'refunded',
+                            'todo', 'in_progress', 'done', 'planning', 'on_hold',
+                            'draft', 'published', 'suspended',
+                        }
+                        _lower_val = _val.lower()
+                        if _lower_val not in _valid_statuses and not _val.startswith('_'):
+                            _add_issue(
+                                table=_tbl, column=_cname,
+                                issue_type="dirty_data", severity="high", confidence=0.95,
+                                reason=f"Row id={_row_id} has invalid status value '{_val}'.",
+                                impact="Breaks business logic and workflow routing.",
+                                fix=f"UPDATE {_tbl} SET {_cname} = 'pending' WHERE id = {_row_id};"
+                            )
+
+        # -------- Step 5: Check duplicate emails ----------
+        for _tbl, _cols, _rows in _inserts_found:
+            _email_idx = -1
+            _id_idx = -1
+            for _ci, _c in enumerate(_cols):
+                if _c == 'email':
+                    _email_idx = _ci
+                if _c == 'id':
+                    _id_idx = _ci
+            if _email_idx < 0:
+                continue
+            _email_map: dict[str, list[str]] = {}
+            for _vals in _rows:
+                if _email_idx < len(_vals):
+                    _ev = _vals[_email_idx].strip("'").lower()
+                    _iv = _vals[_id_idx].strip("'") if _id_idx < len(_vals) else ''
+                    if _ev and _ev != 'null':
+                        _email_map.setdefault(_ev, []).append(_iv)
+            for _email, _ids in _email_map.items():
+                if len(_ids) > 1:
+                    _add_issue(
+                        table=_tbl, column="email",
+                        issue_type="dirty_data", severity="high", confidence=1.0,
+                        reason=f"Duplicate email '{_email}' for ids: {', '.join(_ids)}.",
+                        impact="Duplicate emails violate uniqueness.",
+                        fix=f"UPDATE {_tbl} SET email = <unique> WHERE id IN ({', '.join(_ids)});"
+                    )
+
+        # -------- Step 6: Empty strings check ----------
+        for _tbl, _cols, _rows in _inserts_found:
+            for _vals in _rows:
+                for _ci, _cname in enumerate(_cols):
+                    if _ci < len(_vals):
+                        _rv = _vals[_ci]
+                        if _rv.startswith("'") and _rv.endswith("'") and len(_rv) == 2:
+                            if _cname not in ('id', 'phone', 'address', 'notes', 'description'):
+                                _add_issue(
+                                    table=_tbl, column=_cname,
+                                    issue_type="dirty_data", severity="medium", confidence=0.9,
+                                    reason=f"Row has empty string in column '{_cname}'.",
+                                    impact="Empty string may indicate missing data.",
+                                    fix=f"UPDATE {_tbl} SET {_cname} = <default> WHERE id = <row_id>;"
+                                )
+
+        logger.info(f"[DIRTY-DATA] Completed dirty_data scan for {len(_inserts_found)} tables")
+
         logger.info(f"[POST-PROCESS-SUMMARY] Total issues after post-processing: {len(issues)}")
         logger.info(f"[POST-PROCESS-SUMMARY] Existing keys tracked: {len(existing_keys)}")
         for k in sorted(existing_keys, key=lambda x: tuple(s or "" for s in x)):
