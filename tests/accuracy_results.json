@@ -6943,5 +6943,985 @@
         "fn": 0
       }
     }
+  },
+  {
+    "timestamp": "2026-06-21T19:38:57.380757",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 131,
+      "detected": 137,
+      "tp": 130,
+      "fp": 7,
+      "fn": 1,
+      "precision": 0.949,
+      "recall": 0.992,
+      "f1": 0.97
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 20,
+        "tp": 17,
+        "fp": 3,
+        "fn": 0,
+        "precision": 0.85,
+        "recall": 1.0,
+        "f1": 0.919,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "saas",
+        "expected": 26,
+        "detected": 27,
+        "tp": 26,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.963,
+        "recall": 1.0,
+        "f1": 0.981,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "hospital",
+        "expected": 19,
+        "detected": 20,
+        "tp": 19,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.95,
+        "recall": 1.0,
+        "f1": 0.974,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "clean",
+        "expected": 0,
+        "detected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "inventory",
+        "expected": 23,
+        "detected": 23,
+        "tp": 22,
+        "fp": 1,
+        "fn": 1,
+        "precision": 0.957,
+        "recall": 0.957,
+        "f1": 0.957,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "social",
+        "expected": 46,
+        "detected": 47,
+        "tp": 46,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.979,
+        "recall": 1.0,
+        "f1": 0.989,
+        "duration_s": 0.0
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 45,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_index": {
+        "tp": 18,
+        "fp": 3,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 8,
+        "fp": 0,
+        "fn": 1
+      },
+      "missing_check": {
+        "tp": 16,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 24,
+        "fp": 1,
+        "fn": 0
+      },
+      "data_type_mismatch": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 0
+      },
+      "duplicate_index": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_unique": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0
+      }
+    }
+  },
+  {
+    "timestamp": "2026-06-21T19:41:51.561918",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 131,
+      "detected": 227,
+      "tp": 130,
+      "fp": 97,
+      "fn": 1,
+      "precision": 0.573,
+      "recall": 0.992,
+      "f1": 0.726
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 34,
+        "tp": 17,
+        "fp": 17,
+        "fn": 0,
+        "precision": 0.5,
+        "recall": 1.0,
+        "f1": 0.667,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "saas",
+        "expected": 26,
+        "detected": 41,
+        "tp": 26,
+        "fp": 15,
+        "fn": 0,
+        "precision": 0.634,
+        "recall": 1.0,
+        "f1": 0.776,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "hospital",
+        "expected": 19,
+        "detected": 42,
+        "tp": 19,
+        "fp": 23,
+        "fn": 0,
+        "precision": 0.452,
+        "recall": 1.0,
+        "f1": 0.623,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "clean",
+        "expected": 0,
+        "detected": 8,
+        "tp": 0,
+        "fp": 8,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "inventory",
+        "expected": 23,
+        "detected": 39,
+        "tp": 22,
+        "fp": 17,
+        "fn": 1,
+        "precision": 0.564,
+        "recall": 0.957,
+        "f1": 0.71,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "social",
+        "expected": 46,
+        "detected": 63,
+        "tp": 46,
+        "fp": 17,
+        "fn": 0,
+        "precision": 0.73,
+        "recall": 1.0,
+        "f1": 0.844,
+        "duration_s": 0.0
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 45,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_index": {
+        "tp": 18,
+        "fp": 3,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 8,
+        "fp": 0,
+        "fn": 1
+      },
+      "missing_check": {
+        "tp": 16,
+        "fp": 92,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 24,
+        "fp": 0,
+        "fn": 0
+      },
+      "data_type_mismatch": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 0
+      },
+      "duplicate_index": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_unique": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0
+      }
+    }
+  },
+  {
+    "timestamp": "2026-06-21T19:43:26.376774",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 131,
+      "detected": 136,
+      "tp": 130,
+      "fp": 6,
+      "fn": 1,
+      "precision": 0.956,
+      "recall": 0.992,
+      "f1": 0.974
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 19,
+        "tp": 17,
+        "fp": 2,
+        "fn": 0,
+        "precision": 0.895,
+        "recall": 1.0,
+        "f1": 0.944,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "saas",
+        "expected": 26,
+        "detected": 27,
+        "tp": 26,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.963,
+        "recall": 1.0,
+        "f1": 0.981,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "hospital",
+        "expected": 19,
+        "detected": 20,
+        "tp": 19,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.95,
+        "recall": 1.0,
+        "f1": 0.974,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "clean",
+        "expected": 0,
+        "detected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "inventory",
+        "expected": 23,
+        "detected": 23,
+        "tp": 22,
+        "fp": 1,
+        "fn": 1,
+        "precision": 0.957,
+        "recall": 0.957,
+        "f1": 0.957,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "social",
+        "expected": 46,
+        "detected": 47,
+        "tp": 46,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.979,
+        "recall": 1.0,
+        "f1": 0.989,
+        "duration_s": 0.0
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 45,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_index": {
+        "tp": 18,
+        "fp": 3,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 8,
+        "fp": 0,
+        "fn": 1
+      },
+      "missing_check": {
+        "tp": 16,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 24,
+        "fp": 0,
+        "fn": 0
+      },
+      "data_type_mismatch": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 0
+      },
+      "duplicate_index": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_unique": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0
+      }
+    }
+  },
+  {
+    "timestamp": "2026-06-21T19:45:37.489288",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 131,
+      "detected": 137,
+      "tp": 131,
+      "fp": 6,
+      "fn": 0,
+      "precision": 0.956,
+      "recall": 1.0,
+      "f1": 0.978
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 19,
+        "tp": 17,
+        "fp": 2,
+        "fn": 0,
+        "precision": 0.895,
+        "recall": 1.0,
+        "f1": 0.944,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "saas",
+        "expected": 26,
+        "detected": 27,
+        "tp": 26,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.963,
+        "recall": 1.0,
+        "f1": 0.981,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "hospital",
+        "expected": 19,
+        "detected": 20,
+        "tp": 19,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.95,
+        "recall": 1.0,
+        "f1": 0.974,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "clean",
+        "expected": 0,
+        "detected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "inventory",
+        "expected": 23,
+        "detected": 24,
+        "tp": 23,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.958,
+        "recall": 1.0,
+        "f1": 0.979,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "social",
+        "expected": 46,
+        "detected": 47,
+        "tp": 46,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.979,
+        "recall": 1.0,
+        "f1": 0.989,
+        "duration_s": 0.0
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 45,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_index": {
+        "tp": 18,
+        "fp": 3,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 9,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_check": {
+        "tp": 16,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 24,
+        "fp": 0,
+        "fn": 0
+      },
+      "data_type_mismatch": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 0
+      },
+      "duplicate_index": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_unique": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0
+      }
+    }
+  },
+  {
+    "timestamp": "2026-06-21T19:48:36.272251",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 131,
+      "detected": 137,
+      "tp": 131,
+      "fp": 6,
+      "fn": 0,
+      "precision": 0.956,
+      "recall": 1.0,
+      "f1": 0.978
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 19,
+        "tp": 17,
+        "fp": 2,
+        "fn": 0,
+        "precision": 0.895,
+        "recall": 1.0,
+        "f1": 0.944,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "saas",
+        "expected": 26,
+        "detected": 27,
+        "tp": 26,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.963,
+        "recall": 1.0,
+        "f1": 0.981,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "hospital",
+        "expected": 19,
+        "detected": 20,
+        "tp": 19,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.95,
+        "recall": 1.0,
+        "f1": 0.974,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "clean",
+        "expected": 0,
+        "detected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "inventory",
+        "expected": 23,
+        "detected": 24,
+        "tp": 23,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.958,
+        "recall": 1.0,
+        "f1": 0.979,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "social",
+        "expected": 46,
+        "detected": 47,
+        "tp": 46,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.979,
+        "recall": 1.0,
+        "f1": 0.989,
+        "duration_s": 0.0
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 45,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_index": {
+        "tp": 18,
+        "fp": 3,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 9,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_check": {
+        "tp": 16,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 24,
+        "fp": 0,
+        "fn": 0
+      },
+      "data_type_mismatch": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 0
+      },
+      "duplicate_index": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_unique": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0
+      }
+    }
+  },
+  {
+    "timestamp": "2026-06-21T19:49:44.349452",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 131,
+      "detected": 136,
+      "tp": 131,
+      "fp": 5,
+      "fn": 0,
+      "precision": 0.963,
+      "recall": 1.0,
+      "f1": 0.981
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 19,
+        "tp": 17,
+        "fp": 2,
+        "fn": 0,
+        "precision": 0.895,
+        "recall": 1.0,
+        "f1": 0.944,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "saas",
+        "expected": 26,
+        "detected": 27,
+        "tp": 26,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.963,
+        "recall": 1.0,
+        "f1": 0.981,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "hospital",
+        "expected": 19,
+        "detected": 20,
+        "tp": 19,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.95,
+        "recall": 1.0,
+        "f1": 0.974,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "clean",
+        "expected": 0,
+        "detected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "inventory",
+        "expected": 23,
+        "detected": 23,
+        "tp": 23,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "social",
+        "expected": 46,
+        "detected": 47,
+        "tp": 46,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.979,
+        "recall": 1.0,
+        "f1": 0.989,
+        "duration_s": 0.0
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 45,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_index": {
+        "tp": 18,
+        "fp": 3,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 9,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_check": {
+        "tp": 16,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 24,
+        "fp": 0,
+        "fn": 0
+      },
+      "data_type_mismatch": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 0
+      },
+      "duplicate_index": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_unique": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0
+      }
+    }
+  },
+  {
+    "timestamp": "2026-06-21T19:53:10.420643",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 131,
+      "detected": 134,
+      "tp": 131,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.978,
+      "recall": 1.0,
+      "f1": 0.989
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 19,
+        "tp": 17,
+        "fp": 2,
+        "fn": 0,
+        "precision": 0.895,
+        "recall": 1.0,
+        "f1": 0.944,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "saas",
+        "expected": 26,
+        "detected": 26,
+        "tp": 26,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "hospital",
+        "expected": 19,
+        "detected": 20,
+        "tp": 19,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.95,
+        "recall": 1.0,
+        "f1": 0.974,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "clean",
+        "expected": 0,
+        "detected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "inventory",
+        "expected": 23,
+        "detected": 23,
+        "tp": 23,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "duration_s": 0.0
+      },
+      {
+        "schema": "social",
+        "expected": 46,
+        "detected": 46,
+        "tp": 46,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "duration_s": 0.0
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 45,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_index": {
+        "tp": 18,
+        "fp": 2,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 9,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_check": {
+        "tp": 16,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 24,
+        "fp": 0,
+        "fn": 0
+      },
+      "data_type_mismatch": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "duplicate_index": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_unique": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0
+      }
+    }
   }
 ]
