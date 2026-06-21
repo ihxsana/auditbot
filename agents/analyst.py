@@ -337,7 +337,9 @@ class SchemaAnalystAgent:
             key = (table.lower(), (column or "").lower(), issue_type.lower())
             # Track rule-intended emission for committee voting (before dedup check).
             rule_intended_keys.add(key)
-            if key not in existing_keys:
+            # Skip dedup for dirty_data — multiple anomalies on same column
+            # (e.g., NULL email + duplicate email) are independent issues.
+            if issue_type == "dirty_data" or key not in existing_keys:
                 issues.append({
                     "id": f"issue_{next_id:03d}",
                     "type": issue_type,
@@ -1669,13 +1671,13 @@ class SchemaAnalystAgent:
         # Uses line-level parse + comma split (no paren-depth issues with NOW()).
         # Covers: NULL in NOT NULL cols, orphaned FK, negative/non-numeric values,
         # duplicate emails, empty strings, invalid status, zero quantities.
-        import re as _re
+        # Use global re module (already imported at file level)
 
         # -------- Step 1: Build table schema info ----------
         table_not_null: dict[str, set[str]] = {}
         table_fk_cols: dict[str, set[str]] = {}
-        for _section in _re.split(r'(?=CREATE\s+TABLE\s)', schema_ddl, flags=re.IGNORECASE):
-            _h = _re.match(r'CREATE\s+TABLE\s+(?:\w+\.)?(\w+)\s*\(', _section.strip(), re.IGNORECASE)
+        for _section in re.split(r'(?=CREATE\s+TABLE\s)', schema_ddl, flags=re.IGNORECASE):
+            _h = re.match(r'CREATE\s+TABLE\s+(?:\w+\.)?(\w+)\s*\(', _section.strip(), re.IGNORECASE)
             if not _h:
                 continue
             _t = _h.group(1).lower()
@@ -1710,7 +1712,7 @@ class SchemaAnalystAgent:
                         continue
                     if 'NOT NULL' in _line.upper():
                         table_not_null[_t].add(_cn)
-                    if _cn.endswith('_id'):
+                    if _cn.endswith('_id') or (_cn.endswith('id') and _cn != 'id'):
                         table_fk_cols.setdefault(_t, set()).add(_cn)
 
         # -------- Step 2: Parse INSERT statements ----------
@@ -1722,71 +1724,73 @@ class SchemaAnalystAgent:
         _i = 0
         while _i < len(_lines):
             _line = _lines[_i].strip()
-            _m = _re.match(r'INSERT\s+INTO\s+(?:\w+\.)?(\w+)\s*\(', _line, re.IGNORECASE)
-            if _m:
-                _tbl = _m.group(1).lower()
-                # Extract columns from this line
-                _paren_start = _line.find('(')
-                _depth = 0
-                _paren_end = -1
-                for _ci, _ch in enumerate(_line[_paren_start:], start=_paren_start):
-                    if _ch == '(':
-                        _depth += 1
-                    elif _ch == ')':
-                        _depth -= 1
-                        if _depth == 0:
-                            _paren_end = _ci
-                            break
-                if _paren_end == -1:
-                    _i += 1
+            _m = re.match(r'INSERT\s+INTO\s+(?:\w+\.)?(\w+)\s*\(', _line, re.IGNORECASE)
+            if not _m:
+                _i += 1
+                continue
+            _tbl = _m.group(1).lower()
+            # Extract columns from this line
+            _paren_start = _line.find('(')
+            _depth = 0
+            _paren_end = -1
+            for _ci, _ch in enumerate(_line[_paren_start:], start=_paren_start):
+                if _ch == '(':
+                    _depth += 1
+                elif _ch == ')':
+                    _depth -= 1
+                    if _depth == 0:
+                        _paren_end = _ci
+                        break
+            if _paren_end == -1:
+                _i += 1
+                continue
+            _cols_str = _line[_paren_start+1:_paren_end]
+            _cols = [c.strip().lower() for c in _cols_str.split(',')]
+
+            # Now collect VALUES rows until ;
+            _vals_block_lines = []
+            _i += 1
+            while _i < len(_lines) and ';' not in _lines[_i]:
+                _vals_block_lines.append(_lines[_i])
+                _i += 1
+            if _i < len(_lines):
+                # Line with the semicolon
+                _vals_block_lines.append(_lines[_i].split(';')[0])
+            _i += 1
+
+            _full_vals_block = ' '.join(l.strip() for l in _vals_block_lines if l.strip())
+            # Remove leading VALUES keyword
+            _full_vals_block = re.sub(r'^VALUES\s*', '', _full_vals_block, flags=re.IGNORECASE).strip()
+            if _full_vals_block.startswith('(') and _full_vals_block.endswith(')'):
+                _full_vals_block = _full_vals_block[1:-1]  # strip outer parens
+
+            # Split into rows: ),( or ),
+            _rows = re.split(r'\)\s*,\s*\(', _full_vals_block)
+
+            _parsed_rows: list[list[str]] = []
+            for _row_text in _rows:
+                _row_text = _row_text.strip().lstrip('(').rstrip(')').strip()
+                if not _row_text:
                     continue
-                _cols_str = _line[_paren_start+1:_paren_end]
-                _cols = [c.strip().lower() for c in _cols_str.split(',')]
-
-                # Now collect VALUES rows until ;
-                _vals_block_lines = []
-                _i += 1
-                while _i < len(_lines) and ';' not in _lines[_i]:
-                    _vals_block_lines.append(_lines[_i])
-                    _i += 1
-                if _i < len(_lines):
-                    # Line with the semicolon
-                    _vals_block_lines.append(_lines[_i].split(';')[0])
-                _i += 1
-
-                _full_vals_block = ' '.join(l.strip() for l in _vals_block_lines if l.strip())
-                # Remove leading VALUES keyword
-                _full_vals_block = _re.sub(r'^VALUES\s*', '', _full_vals_block, flags=re.IGNORECASE).strip()
-                if _full_vals_block.startswith('(') and _full_vals_block.endswith(')'):
-                    _full_vals_block = _full_vals_block[1:-1]  # strip outer parens
-
-                # Split into rows: ),( or ),
-                _rows = _re.split(r'\)\s*,\s*\(', _full_vals_block)
-
-                _parsed_rows: list[list[str]] = []
-                for _row_text in _rows:
-                    _row_text = _row_text.strip().lstrip('(').rstrip(')').strip()
-                    if not _row_text:
-                        continue
-                    # Parse comma-separated values
-                    _vals = []
-                    _cur = ''
-                    _in_q = False
-                    for _ch in _row_text:
-                        if _ch == "'":
-                            _in_q = not _in_q
-                            _cur += _ch
-                        elif _ch == ',' and not _in_q:
-                            _vals.append(_cur.strip())
-                            _cur = ''
-                        else:
-                            _cur += _ch
-                    if _cur.strip():
+                # Parse comma-separated values
+                _vals = []
+                _cur = ''
+                _in_q = False
+                for _ch in _row_text:
+                    if _ch == "'":
+                        _in_q = not _in_q
+                        _cur += _ch
+                    elif _ch == ',' and not _in_q:
                         _vals.append(_cur.strip())
-                    _parsed_rows.append(_vals)
+                        _cur = ''
+                    else:
+                        _cur += _ch
+                if _cur.strip():
+                    _vals.append(_cur.strip())
+                _parsed_rows.append(_vals)
 
-                if _parsed_rows:
-                    _inserts_found.append((_tbl, _cols, _parsed_rows))
+            if _parsed_rows:
+                _inserts_found.append((_tbl, _cols, _parsed_rows))
 
         # -------- Step 3: Build table_ids map (for FK orphan detection) ----------
         _table_ids: dict[str, set[str]] = {}
@@ -1836,7 +1840,13 @@ class SchemaAnalystAgent:
 
                     # (b) Orphaned FK reference
                     if _cname in table_fk_cols.get(_tbl, set()) and _val.upper() != 'NULL':
-                        _ref_base = _cname.replace('_id', '')
+                        # Extract base table name from FK column
+                        if _cname.endswith('_id'):
+                            _ref_base = _cname[:-3]
+                        elif _cname.endswith('id') and _cname != 'id':
+                            _ref_base = _cname[:-2]
+                        else:
+                            _ref_base = _cname
                         for _cand in [_ref_base, _ref_base + 's', _ref_base + 'es',
                                       _ref_base[:-1] + 'ies' if _ref_base.endswith('y') else _ref_base]:
                             if _cand in _table_ids and _val not in _table_ids[_cand]:
