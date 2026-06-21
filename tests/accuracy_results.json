@@ -5613,5 +5613,215 @@
         "fn": 0
       }
     }
+  },
+  {
+    "timestamp": "2026-06-21T11:50:09.936125",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 17,
+      "detected": 19,
+      "tp": 16,
+      "fp": 3,
+      "fn": 1,
+      "precision": 0.842,
+      "recall": 0.941,
+      "f1": 0.889
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 19,
+        "tp": 16,
+        "fp": 3,
+        "fn": 1,
+        "precision": 0.842,
+        "recall": 0.941,
+        "f1": 0.889,
+        "duration_s": 90.8
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_index": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 1
+      },
+      "data_type_mismatch": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_check": {
+        "tp": 3,
+        "fp": 2,
+        "fn": 0
+      }
+    }
+  },
+  {
+    "timestamp": "2026-06-21T12:00:12.322192",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 131,
+      "detected": 135,
+      "tp": 120,
+      "fp": 15,
+      "fn": 11,
+      "precision": 0.889,
+      "recall": 0.916,
+      "f1": 0.902
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 20,
+        "tp": 17,
+        "fp": 3,
+        "fn": 0,
+        "precision": 0.85,
+        "recall": 1.0,
+        "f1": 0.919,
+        "duration_s": 90.7
+      },
+      {
+        "schema": "saas",
+        "expected": 26,
+        "detected": 27,
+        "tp": 26,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.963,
+        "recall": 1.0,
+        "f1": 0.981,
+        "duration_s": 74.6
+      },
+      {
+        "schema": "hospital",
+        "expected": 19,
+        "detected": 21,
+        "tp": 19,
+        "fp": 2,
+        "fn": 0,
+        "precision": 0.905,
+        "recall": 1.0,
+        "f1": 0.95,
+        "duration_s": 96.3
+      },
+      {
+        "schema": "clean",
+        "expected": 0,
+        "detected": 1,
+        "tp": 0,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "duration_s": 10.7
+      },
+      {
+        "schema": "inventory",
+        "expected": 23,
+        "detected": 25,
+        "tp": 22,
+        "fp": 3,
+        "fn": 1,
+        "precision": 0.88,
+        "recall": 0.957,
+        "f1": 0.917,
+        "duration_s": 95.3
+      },
+      {
+        "schema": "social",
+        "expected": 46,
+        "detected": 41,
+        "tp": 36,
+        "fp": 5,
+        "fn": 10,
+        "precision": 0.878,
+        "recall": 0.783,
+        "f1": 0.828,
+        "duration_s": 160.7
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 45,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 9,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 1,
+        "fp": 1,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 19,
+        "fp": 0,
+        "fn": 5
+      },
+      "missing_index": {
+        "tp": 12,
+        "fp": 6,
+        "fn": 6
+      },
+      "data_type_mismatch": {
+        "tp": 6,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_check": {
+        "tp": 16,
+        "fp": 5,
+        "fn": 0
+      },
+      "duplicate_index": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_unique": {
+        "tp": 4,
+        "fp": 1,
+        "fn": 0
+      }
+    }
   }
 ]

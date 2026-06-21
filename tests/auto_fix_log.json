@@ -197,5 +197,32 @@
         "recommendation": "Review detection logic in _post_process_issues"
       }
     ]
+  },
+  {
+    "timestamp": "2026-06-21T12:08:58.114736",
+    "baseline_f1": 0.899,
+    "fixes": [
+      {
+        "type": "fp_report",
+        "issue_type": "missing_index",
+        "fp_count": 6,
+        "precision": 0.6666666666666666,
+        "recommendation": "Review detection logic in _post_process_issues, not confidence threshold"
+      },
+      {
+        "type": "fn_report",
+        "issue_type": "missing_index",
+        "fn_count": 6,
+        "recall": 0.6666666666666666,
+        "recommendation": "Review detection logic in _post_process_issues"
+      },
+      {
+        "type": "fn_report",
+        "issue_type": "missing_foreign_key",
+        "fn_count": 5,
+        "recall": 0.7916666666666666,
+        "recommendation": "Review detection logic in _post_process_issues"
+      }
+    ]
   }
 ]

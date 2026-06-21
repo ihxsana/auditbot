@@ -1,14 +1,14 @@
 {
-  "best_f1": 0.861,
-  "best_run_timestamp": "2026-06-20T07:33:55.881756",
+  "best_f1": 0.899,
+  "best_run_timestamp": "2026-06-21T12:08:57.818785",
   "best_overall": {
     "expected": 131,
-    "tp": 127,
-    "fp": 37,
-    "fn": 4,
-    "precision": 0.774,
-    "recall": 0.969,
-    "f1": 0.861
+    "tp": 120,
+    "fp": 16,
+    "fn": 11,
+    "precision": 0.882,
+    "recall": 0.916,
+    "f1": 0.899
   },
-  "updated_at": "2026-06-20T07:33:56.150027"
+  "updated_at": "2026-06-21T12:08:58.111477"
 }

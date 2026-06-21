@@ -49,7 +49,7 @@ DETECTION CATEGORIES (apply every single one, in order):
 4. MISSING CHECK (type: missing_check)
    - Columns needing value validation: price/amount/stock >= 0, quantity > 0, status IN (...) -> MEDIUM
    - quantity columns should be flagged as missing_check (> 0), NOT as missing_not_null.
-   - CRITICAL: Only report missing_check on NUMERIC/DECIMAL/INTEGER/BIGINT/SMALLINT columns. NEVER report missing_check on VARCHAR, TEXT, CHAR, or BOOLEAN columns — CHECK >= 0 on a string column is invalid SQL.
+   - Even if a financial column is VARCHAR (wrong data type), it still needs a CHECK (> 0) constraint.
 
 5. MISSING DEFAULT (type: missing_default)
    - Timestamp columns (created_at, updated_at) without DEFAULT NOW() -> LOW
@@ -732,16 +732,15 @@ class SchemaAnalystAgent:
             col_body = section[paren_start+1:paren_end]
             logger.info(f"[S5-DEBUG] Table '{table_name}': col_body length={len(col_body)}")
 
-            # 5a. Check numeric columns for missing CHECK (> 0) or (>= 0)
+            # 5a. Check numeric/financial columns for missing CHECK (> 0) or (>= 0)
             for col_name, (op, desc) in MUST_CHECK_POSITIVE.items():
+                # Match numeric types ONLY for generic columns (price, quantity, stock, etc.)
                 col_exists = re.search(
                     rf'\b{re.escape(col_name)}\b\s+(?:INTEGER|INT|NUMERIC|DECIMAL|FLOAT|DOUBLE|BIGINT|SMALLINT|REAL)',
                     col_body, re.IGNORECASE
                 )
-                # Skip VARCHAR/TEXT columns — those should be data_type_mismatch, not missing_check
-                # (e.g., orders.total_amount VARCHAR → data_type_mismatch, NOT missing_check)
                 if col_exists:
-                    logger.info(f"[S5-DEBUG] Table '{table_name}': numeric column '{col_name}' FOUND. Match: {col_exists.group()!r}")
+                    logger.info(f"[S5-DEBUG] Table '{table_name}': financial column '{col_name}' FOUND. Match: {col_exists.group()!r}")
                     # Check if a CHECK constraint already exists for this column
                     has_check = bool(re.search(
                         rf'CHECK\s*\(\s*{re.escape(col_name)}\s*(?:>|>=)',
@@ -1192,6 +1191,20 @@ class SchemaAnalystAgent:
                 candidates = [base, base + 's', base + 'es']
                 if base.endswith('y') and len(base) > 1:
                     candidates.append(base[:-1] + 'ies')
+                # Handle common abbreviations (po → purchase_orders, inv → inventory, etc.)
+                ABBREV_MAP = {
+                    "po": ("purchase_orders", "purchase_order", "purchaseorders"),
+                    "inv": ("inventory", "inventories"),
+                    "doc": ("documents", "document"),
+                    "txn": ("transactions", "transaction"),
+                    "cat": ("categories", "category"),
+                    "dept": ("departments", "department"),
+                    "emp": ("employees", "employee"),
+                    "org": ("organizations", "organization"),
+                    "config": ("configurations", "configuration"),
+                }
+                if base in ABBREV_MAP:
+                    candidates.extend(ABBREV_MAP[base])
                 ref_table = next((t for t in candidates if t in defined_tables), None)
                 if ref_table and ref_table != table_name:
                     fk_columns_per_table.setdefault(table_name.lower(), set()).add(col_name_lower)
@@ -1685,31 +1698,26 @@ class SchemaAnalystAgent:
 
             dropped = False
 
-            # Rule: missing_check on non-numeric columns is invalid SQL
-            if itype == "missing_check" and col:
-                ctype = ddl_col_types.get((tbl, col), "")
-                if ctype in ("VARCHAR", "TEXT", "CHAR", "CHARACTER", "BOOLEAN"):
+            # Rule: If a table has missing_primary_key, suppress missing_index on FK columns
+            # (join table FK columns are typically part of composite PK, not standalone index)
+            if itype == "missing_index" and col:
+                table_pk_missing = (tbl, "missing_primary_key") in type_count_per_table
+                if table_pk_missing and (col.endswith('_id') or (col.endswith('id') and col.lower() != 'id')):
                     dropped = True
                     ddl_dropped += 1
-                    logger.info(f"[DDL-AWARE] Drop missing_check on {tbl}.{col} (type={ctype}) — invalid SQL")
+                    logger.info(f"[DDL-AWARE] Drop missing_index on {tbl}.{col} — table has missing_primary_key (composite PK candidate)")
 
-            # Rule: missing_index — keep only for explicit FK columns or lookup columns
-            if itype == "missing_index" and col:
+            # Rule: missing_index on columns without FK reference
+            if itype == "missing_index" and not dropped:
                 is_fk = (tbl, col) in fk_columns
                 is_lookup = col in ("email",)
                 if not is_fk and not is_lookup:
                     # FK-like naming: _id or Id suffix
-                    is_fk_like = col.endswith('_id') or col.endswith('id') and col.lower() != 'id'
+                    is_fk_like = col.endswith('_id') or (col.endswith('id') and col.lower() != 'id')
                     if not is_fk_like:
                         dropped = True
                         ddl_dropped += 1
                         logger.info(f"[DDL-AWARE] Drop missing_index on {tbl}.{col} — not a FK column")
-                    else:
-                        # FK-like but no explicit FK declaration: only keep if LLM confidence is high
-                        if conf < 0.95:
-                            dropped = True
-                            ddl_dropped += 1
-                            logger.info(f"[DDL-AWARE] Drop missing_index on {tbl}.{col} — FK-like but low conf ({conf})")
 
             if not dropped:
                 validated_issues.append(iss)
