@@ -2027,15 +2027,49 @@ class SchemaAnalystAgent:
             type_count_per_table[key] = type_count_per_table.get(key, 0) + 1
 
         # Strategy: identify LLM-only issues in RULE_DOMINANT_TYPES and drop them.
-        # True committee voting classification:
-        #   - in_llm AND in_rule_intended → agreement (keep, high confidence)
-        #   - in_rule_intended ONLY      → rule-only (keep, deterministic)
-        #   - in_llm ONLY                → LLM-only (drop in rule-dominant)
+        # For dirty_data specifically: use two-pass approach to ensure rule issues
+        # take precedence over LLM duplicates.
         before_vote = len(result["issues"])
         filtered_issues = []
         dropped_count = 0
+        
+        # Separate dirty_data issues into LLM-origin and rule-origin
+        dirty_data_rules = []  # dirty_data issues from post-processor (section 16)
+        dirty_data_llm = []    # dirty_data issues from LLM
+        
         for iss in result["issues"]:
             itype = iss.get("type", "").lower()
+            if itype != "dirty_data":
+                continue
+            table = iss.get("table", "").lower()
+            column = (iss.get("column", "") or "").lower()
+            key = (table, column, itype)
+            iss_id = iss.get("id", "")
+            iss_num = int(iss_id.replace("issue_", "")) if iss_id.startswith("issue_") else 0
+            if iss_num > len(llm_initial_keys):
+                dirty_data_rules.append(iss)
+            else:
+                dirty_data_llm.append(iss)
+        
+        # Add ALL rule-generated dirty_data issues
+        filtered_issues.extend(dirty_data_rules)
+        rule_dirty_keys = {(i.get("table","").lower(), (i.get("column") or "").lower()) for i in dirty_data_rules}
+        
+        # Add LLM dirty_data only if key NOT already covered by rules
+        for iss in dirty_data_llm:
+            table = iss.get("table", "").lower()
+            column = (iss.get("column", "") or "").lower()
+            if (table, column) not in rule_dirty_keys:
+                filtered_issues.append(iss)
+            else:
+                dropped_count += 1
+                logger.info(f"[COMMITTEE-VOTE] Drop LLM dirty_data duplicate: {table}.{column}")
+        
+        # Now process all non-dirty_data issues with standard voting
+        for iss in result["issues"]:
+            itype = iss.get("type", "").lower()
+            if itype == "dirty_data":
+                continue  # Already handled in two-pass above
             table = iss.get("table", "").lower()
             column = (iss.get("column", "") or "").lower()
             key = (table, column, itype)
@@ -2060,16 +2094,7 @@ class SchemaAnalystAgent:
             if itype in RULE_DOMINANT_TYPES:
                 in_llm = key in llm_initial_keys
                 in_rule = key in rule_intended_keys
-                if itype == "dirty_data":
-                    # For dirty_data: ONLY keep issues from rules (section 16).
-                    # LLM dirty_data on schemas with INSERT data creates duplicates;
-                    # LLM dirty_data on schemas without INSERT data is pure noise.
-                    if in_rule:
-                        filtered_issues.append(iss)
-                    else:
-                        dropped_count += 1
-                        logger.info(f"[COMMITTEE-VOTE] Drop LLM-only dirty_data: {table}.{column}")
-                elif in_llm and in_rule:
+                if in_llm and in_rule:
                     # LLM + rule both detected → keep (consensus)
                     filtered_issues.append(iss)
                 elif in_rule and not in_llm:
