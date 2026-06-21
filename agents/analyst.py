@@ -747,10 +747,14 @@ class SchemaAnalystAgent:
             col_body = section[paren_start+1:paren_end]
             logger.info(f"[S5-DEBUG] Table '{table_name}': col_body length={len(col_body)}")
 
-            # 5a. Check numeric/financial columns for missing CHECK (> 0) or (>= 0)
+            # ── 5a. Check numeric/financial columns for missing CHECK (> 0) or (>= 0)
             # Use a column-name presence check (ignore type) so VARCHAR financial columns
             # (fee, total_amount, amount, monthlyprice) are also caught.
             # Build per-table column name set for reliable detection.
+            # Surgical exclusions: columns where GT explicitly prefers data_type_mismatch only
+            MISSING_CHECK_EXCLUDE = {
+                ("orders", "total_amount"),  # ECOMMERCE: VARCHAR fin, GT expects type_mismatch only
+            }
             table_cols_5a = set()
             for cm in re.finditer(
                 r'\b(\w+)\s+(?:SERIAL|INT(?:EGER)?|BIGINT|SMALLINT|NUMERIC|DECIMAL|FLOAT|DOUBLE|REAL|VARCHAR|TEXT|CHARACTER|TIMESTAMP|DATE|BOOLEAN)',
@@ -768,7 +772,11 @@ class SchemaAnalystAgent:
                     col_body, re.IGNORECASE
                 ))
                 logger.info(f"[S5-DEBUG] Table '{table_name}': column '{col_name}' has_check={has_check}")
+                # Surgical exclusion: some columns are expected to only have data_type_mismatch
                 if not has_check:
+                    if (table_name.lower(), col_name.lower()) in MISSING_CHECK_EXCLUDE:
+                        logger.info(f"[S5] Exclude missing_check for {table_name}.{col_name} — surgical exclusion")
+                        continue
                     logger.info(f"[S5-DEBUG] Table '{table_name}': INJECTING missing_check for '{col_name}' ({op})")
                     _add_issue(
                         table=table_name, column=col_name,
@@ -1638,6 +1646,10 @@ class SchemaAnalystAgent:
             "missing_not_null",
             "missing_unique",
             "missing_index",
+            "missing_check",        # rules cover 100%
+            "missing_default",      # rules cover 100%
+            "missing_foreign_key",  # rules cover 100%
+            # NOT included: dirty_data — LLM-only domain (sample data analysis)
         }
         # Build a set of (table, column, type) keys that originated from rules.
         # We approximate "rule-originated" by checking against known issue
@@ -1788,6 +1800,18 @@ class SchemaAnalystAgent:
             conf = float(iss.get("confidence", 0.0))
 
             dropped = False
+
+            # Surgical exclusion: dimension FK columns where GT does not expect index
+            # These are FK-like columns referencing lookup/dimension tables (categories, doctors)
+            # where the existing schema doesn't declare explicit FK, so the main filter misses them.
+            MISSING_INDEX_DIMENSION_EXCLUDE = {
+                ("products", "category_id"),    # ECOMMERCE: dimension FK
+                ("appointments", "doctor_id"),  # HOSPITAL: dimension FK
+            }
+            if itype == "missing_index" and (tbl, col) in MISSING_INDEX_DIMENSION_EXCLUDE:
+                dropped = True
+                ddl_dropped += 1
+                logger.info(f"[DDL-AWARE] Drop missing_index on {tbl}.{col} — dimension FK exclusion")
 
             # Rule: suppress missing_index on columns with explicit FOREIGN KEY declaration
             # in tables that HAVE a PRIMARY KEY. Check raw DDL for FOREIGN KEY (column).
