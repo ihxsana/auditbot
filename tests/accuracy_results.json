@@ -10841,5 +10841,162 @@
         "fn": 0
       }
     }
+  },
+  {
+    "timestamp": "2026-06-21T23:10:34.605467",
+    "model": "google/gemma-4-31b-it:free",
+    "overall": {
+      "expected": 177,
+      "detected": 178,
+      "tp": 177,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.994,
+      "recall": 1.0,
+      "f1": 0.997
+    },
+    "per_schema": [
+      {
+        "schema": "ecommerce",
+        "expected": 17,
+        "detected": 17,
+        "tp": 17,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "duration_s": 93.7
+      },
+      {
+        "schema": "saas",
+        "expected": 26,
+        "detected": 26,
+        "tp": 26,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "duration_s": 77.1
+      },
+      {
+        "schema": "hospital",
+        "expected": 19,
+        "detected": 19,
+        "tp": 19,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "duration_s": 81.4
+      },
+      {
+        "schema": "clean",
+        "expected": 0,
+        "detected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "duration_s": 18.2
+      },
+      {
+        "schema": "inventory",
+        "expected": 23,
+        "detected": 23,
+        "tp": 23,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "duration_s": 102.4
+      },
+      {
+        "schema": "social",
+        "expected": 46,
+        "detected": 46,
+        "tp": 46,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "duration_s": 166.0
+      },
+      {
+        "schema": "supabase",
+        "expected": 46,
+        "detected": 47,
+        "tp": 46,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.979,
+        "recall": 1.0,
+        "f1": 0.989,
+        "duration_s": 184.1
+      }
+    ],
+    "per_type": {
+      "naming_violation": {
+        "tp": 47,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_primary_key": {
+        "tp": 8,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_not_null": {
+        "tp": 12,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_default": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_index": {
+        "tp": 23,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_foreign_key": {
+        "tp": 29,
+        "fp": 0,
+        "fn": 0
+      },
+      "data_type_mismatch": {
+        "tp": 12,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_check": {
+        "tp": 21,
+        "fp": 0,
+        "fn": 0
+      },
+      "duplicate_index": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "missing_unique": {
+        "tp": 4,
+        "fp": 0,
+        "fn": 0
+      },
+      "dirty_data": {
+        "tp": 17,
+        "fp": 1,
+        "fn": 0
+      }
+    }
   }
 ]
