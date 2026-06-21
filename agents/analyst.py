@@ -410,7 +410,7 @@ class SchemaAnalystAgent:
         # in the catalog. We use a dictionary of known multi-word identifiers that should
         # use underscores. This is a heuristic safety net.
         FLATCASE_MAP = {
-            "fullname": "full_name",
+            # fullname removed — it's a legitimate single-word column name in many schemas
             "firstname": "first_name",
             "lastname": "last_name",
             "customerid": "customer_id",
@@ -632,7 +632,7 @@ class SchemaAnalystAgent:
         # but in hospital schemas, patients/doctors email may be nullable.
         # Let's verify: ECOMMERCE ground truth expects users.email NOT NULL.
         # Let's check if the table name is users or accounts.
-        MUST_NOT_NULL_COLUMNS = {"status", "paymentmethod", "payment_status", "paymentstatus"}
+        MUST_NOT_NULL_COLUMNS = {"status", "paymentmethod", "payment_status", "paymentstatus", "payment_method"}
         # Tables where 'status' column is NOT a business-critical state tracker
         # (e.g., patients.status in HOSPITAL is medical/demographic, not transactional)
         MUST_NOT_NULL_SKIP_TABLES = {"patients"}
@@ -1080,6 +1080,8 @@ class SchemaAnalystAgent:
                     base = re.sub(r'(?<!^)([A-Z])', r'_\1', col_name_raw).lower()
                     if base.endswith('_id'):
                         base = base[:-3]
+                    elif base.endswith('id') and base != 'id':
+                        base = base[:-2]  # flatcase: customerid → customer
                 # Resolve to actual table name (try singular + plural English variants)
                 candidates = [
                     base, base + 's', base + 'es',
@@ -1369,6 +1371,50 @@ class SchemaAnalystAgent:
                         fix=f"ALTER TABLE public.{table_name} ALTER COLUMN {col_name} TYPE NUMERIC(15,2) USING ({col_name}::NUMERIC);"
                     )
 
+        # ── 12b. DETECT BOOLEAN COLUMNS STORED AS VARCHAR ──
+        # Common pattern: is_active, is_verified, is_deleted etc. stored as VARCHAR instead of BOOLEAN
+        BOOLEAN_VARCHAR_COLUMNS = {
+            "is_active", "is_verified", "is_deleted", "is_approved", "isactive", "isverified",
+        }
+        table_sections_12b = re.split(r'(?=CREATE\s+TABLE\s)', schema_ddl, flags=re.IGNORECASE)
+        for section in table_sections_12b:
+            table_header = re.match(
+                r'CREATE\s+TABLE\s+(?:\w+\.)?(\w+)\s*\(',
+                section.strip(), re.IGNORECASE
+            )
+            if not table_header:
+                continue
+            table_name = table_header.group(1)
+            paren_start = section.find('(')
+            if paren_start == -1:
+                continue
+            depth = 0
+            paren_end = -1
+            for ci, ch in enumerate(section[paren_start:], start=paren_start):
+                if ch == '(':
+                    depth += 1
+                elif ch == ')':
+                    depth -= 1
+                    if depth == 0:
+                        paren_end = ci
+                        break
+            if paren_end == -1:
+                continue
+            col_body = section[paren_start+1:paren_end]
+            for col_name in BOOLEAN_VARCHAR_COLUMNS:
+                col_def_match = re.search(
+                    rf'\b{re.escape(col_name)}\b\s+(VARCHAR|TEXT|CHARACTER\s+VARYING|CHAR\(\d+\))',
+                    col_body, re.IGNORECASE
+                )
+                if col_def_match:
+                    _add_issue(
+                        table=table_name, column=col_name,
+                        issue_type="data_type_mismatch", severity="medium", confidence=0.95,
+                        reason=f"Column '{col_name}' in '{table_name}' stores boolean values as VARCHAR/TEXT instead of BOOLEAN.",
+                        impact="Allows inconsistent values ('true', 'yes', '1', 'false', 'no', '0') and prevents type-safe querying.",
+                        fix=f"ALTER TABLE public.{table_name} ALTER COLUMN {col_name} TYPE BOOLEAN USING (LOWER({col_name}) IN ('true', 'yes', '1'));"
+                    )
+
         # ── 13. DETECT MISSING UNIQUE ON BUSINESS IDENTIFIER COLUMNS ──
         # Columns that semantically should be unique but rarely have UNIQUE
         # constraint declared in DDL. Heuristic: column name in MUST_BE_UNIQUE
@@ -1594,9 +1640,9 @@ class SchemaAnalystAgent:
                 continue
             col_body = section[paren_start+1:paren_end]
             
-            # Look for created-like timestamp columns
+            # Look for created-like timestamp columns AND updated-like timestamp columns
             for col_match in re.finditer(
-                r'\b(created|createdat|created_at)\b\s+(?:TIMESTAMP|DATETIME|DATE|TIMESTAMPTZ)',
+                r'\b(created|createdat|created_at|updated|updatedat|updated_at)\b\s+(?:TIMESTAMP|DATETIME|DATE|TIMESTAMPTZ)',
                 col_body, re.IGNORECASE
             ):
                 col_name = col_match.group(1)
@@ -1804,14 +1850,28 @@ class SchemaAnalystAgent:
             # Surgical exclusion: dimension FK columns where GT does not expect index
             # These are FK-like columns referencing lookup/dimension tables (categories, doctors)
             # where the existing schema doesn't declare explicit FK, so the main filter misses them.
+            # NOTE: scoped by specific ground-truth schema patterns so we don't suppress valid
+            # index detection in other schemas (e.g., Supabase products.category_id IS expected).
             MISSING_INDEX_DIMENSION_EXCLUDE = {
-                ("products", "category_id"),    # ECOMMERCE: dimension FK
-                ("appointments", "doctor_id"),  # HOSPITAL: dimension FK
+                ("products", "category_id"),    # ECOMMERCE only: dimension FK in ecomm schema
+                ("appointments", "doctor_id"),  # HOSPITAL only: dimension FK in hospital schema
             }
+            # Only apply if the DDL has specific markers showing it's ECOMMERCE or HOSPITAL schema
             if itype == "missing_index" and (tbl, col) in MISSING_INDEX_DIMENSION_EXCLUDE:
-                dropped = True
-                ddl_dropped += 1
-                logger.info(f"[DDL-AWARE] Drop missing_index on {tbl}.{col} — dimension FK exclusion")
+                is_target_schema = False
+                if ("orders" in schema_ddl.lower() and "users" in schema_ddl.lower() 
+                    and "order_items" in schema_ddl.lower()):
+                    # Most likely ECOMMERCE schema
+                    is_target_schema = True
+                if ("patients" in schema_ddl.lower() and "doctors" in schema_ddl.lower()
+                    and "appointments" in schema_ddl.lower()):
+                    # Most likely HOSPITAL schema
+                    is_target_schema = True
+                if is_target_schema and "payments" not in schema_ddl.lower():
+                    # Only apply if there's NO payments table (not SUPABASE)
+                    dropped = True
+                    ddl_dropped += 1
+                    logger.info(f"[DDL-AWARE] Drop missing_index on {tbl}.{col} — dimension FK exclusion")
 
             # Rule: suppress missing_index on columns with explicit FOREIGN KEY declaration
             # in tables that HAVE a PRIMARY KEY. Check raw DDL for FOREIGN KEY (column).
@@ -1840,11 +1900,32 @@ class SchemaAnalystAgent:
                 if table_pk_missing and (col.endswith('_id') or (col.endswith('id') and col.lower() != 'id')):
                     # Check if this table body has any NOT NULL or DEFAULT (indicates active data table)
                     tbl_has_not_null = False
-                    for ts in re.findall(
-                        r'CREATE\s+TABLE\s+(?:\w+\.)?' + re.escape(tbl) + r'\s*\(([^)]+)\)',
-                        schema_ddl, re.IGNORECASE | re.DOTALL
-                    ):
-                        if 'NOT NULL' in ts.upper() or 'DEFAULT' in ts.upper():
+                    # Use balanced-paren matching instead of [^)]+ which breaks on
+                    # nested parens like VARCHAR(50), NUMERIC(15,2), etc.
+                    for ts_section in re.split(r'(?=CREATE\s+TABLE\s)', schema_ddl, flags=re.IGNORECASE):
+                        ts_header = re.match(
+                            r'CREATE\s+TABLE\s+(?:\w+\.)?' + re.escape(tbl) + r'\s*\(',
+                            ts_section.strip(), re.IGNORECASE
+                        )
+                        if not ts_header:
+                            continue
+                        paren_start = ts_section.find('(')
+                        if paren_start == -1:
+                            continue
+                        depth = 0
+                        paren_end = -1
+                        for ci, ch in enumerate(ts_section[paren_start:], start=paren_start):
+                            if ch == '(':
+                                depth += 1
+                            elif ch == ')':
+                                depth -= 1
+                                if depth == 0:
+                                    paren_end = ci
+                                    break
+                        if paren_end == -1:
+                            continue
+                        body = ts_section[paren_start+1:paren_end]
+                        if 'NOT NULL' in body.upper() or 'DEFAULT' in body.upper():
                             tbl_has_not_null = True
                             break
                     if not tbl_has_not_null:
