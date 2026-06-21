@@ -2060,7 +2060,16 @@ class SchemaAnalystAgent:
             if itype in RULE_DOMINANT_TYPES:
                 in_llm = key in llm_initial_keys
                 in_rule = key in rule_intended_keys
-                if in_llm and in_rule:
+                if itype == "dirty_data":
+                    # For dirty_data: ONLY keep issues from rules (section 16).
+                    # LLM dirty_data on schemas with INSERT data creates duplicates;
+                    # LLM dirty_data on schemas without INSERT data is pure noise.
+                    if in_rule:
+                        filtered_issues.append(iss)
+                    else:
+                        dropped_count += 1
+                        logger.info(f"[COMMITTEE-VOTE] Drop LLM-only dirty_data: {table}.{column}")
+                elif in_llm and in_rule:
                     # LLM + rule both detected → keep (consensus)
                     filtered_issues.append(iss)
                 elif in_rule and not in_llm:
