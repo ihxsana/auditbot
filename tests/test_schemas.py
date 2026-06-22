@@ -871,3 +871,316 @@ ALL_TEST_SCHEMAS = [
     {"ddl": SOCIAL_DDL, "ground_truth": SOCIAL_GROUND_TRUTH},
     {"ddl": SUPABASE_DDL, "ground_truth": SUPABASE_GROUND_TRUTH},
 ]
+
+
+# ═══════════════════════════════════════════════════════════
+# SCHEMA 8: FINANCE — Banking/transactions domain
+# ═══════════════════════════════════════════════════════════
+FINANCE_DDL = """
+CREATE TABLE branches (
+    id SERIAL PRIMARY KEY,
+    branch_code VARCHAR(10) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    address TEXT,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+INSERT INTO branches (id, branch_code, name, address, is_active, created_at) VALUES
+    (1, 'JKT001', 'Jakarta Pusat', 'Jl. Sudirman No. 1', TRUE, NOW()),
+    (2, 'BDG001', 'Bandung', 'Jl. Asia Afrika No. 100', TRUE, NOW()),
+    (3, 'SUB001', 'Surabaya', 'Jl. Tunjungan No. 50', FALSE, NOW());
+
+CREATE TABLE accounts (
+    id BIGSERIAL PRIMARY KEY,
+    account_number VARCHAR(20) NOT NULL,
+    customer_id INTEGER,
+    branch_id INTEGER,
+    balance NUMERIC(15,2) DEFAULT 0.00,
+    currency CHAR(3) DEFAULT 'IDR',
+    account_type VARCHAR(20) NOT NULL DEFAULT 'savings',
+    opened_at TIMESTAMP DEFAULT NOW(),
+    closed_at TIMESTAMP
+);
+
+INSERT INTO accounts (id, account_number, customer_id, branch_id, balance, currency, account_type, opened_at, closed_at) VALUES
+    (1, 'JKT001-0001', 1, 1, '5000000.00', 'IDR', 'savings', NOW(), NULL),
+    (2, 'BDG001-0001', 2, 2, '12000000.00', 'IDR', 'checking', NOW(), NULL),
+    (3, 'JKT001-0002', 3, 1, '0.00', 'IDR', 'savings', NOW(), NULL);
+
+CREATE TABLE transactions (
+    id BIGSERIAL PRIMARY KEY,
+    from_account_id BIGINT,
+    to_account_id BIGINT,
+    amount NUMERIC(15,2) NOT NULL,
+    fee NUMERIC(8,2) DEFAULT 0.00,
+    currency CHAR(3) NOT NULL DEFAULT 'IDR',
+    transaction_type VARCHAR(30) NOT NULL,
+    reference_number VARCHAR(50),
+    notes TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO transactions (id, from_account_id, to_account_id, amount, fee, currency, transaction_type, reference_number, notes, status, created_at) VALUES
+    (1, 1, 2, '1000000.00', '2500.00', 'IDR', 'transfer', 'TXN-20260621-0001', 'Monthly transfer', 'completed', NOW()),
+    (2, 2, 3, '500000.00', '0.00', 'IDR', 'transfer', 'TXN-20260621-0002', 'Loan payment', 'completed', NOW()),
+    (3, NULL, 1, '2000000.00', '0.00', 'IDR', 'deposit', 'DEP-20260621-0001', NULL, 'completed', NOW()),
+    (4, 3, NULL, '100000.00', '0.00', 'IDR', 'withdrawal', 'WDL-20260621-0001', NULL, 'invalid_status', NOW());
+
+CREATE TABLE audit_log (
+    id BIGSERIAL PRIMARY KEY,
+    table_name VARCHAR(50) NOT NULL,
+    record_id BIGINT NOT NULL,
+    action VARCHAR(20) NOT NULL,
+    old_data JSONB,
+    new_data JSONB,
+    changed_by VARCHAR(50),
+    changed_at TIMESTAMP NOT NULL
+);
+
+INSERT INTO audit_log (id, table_name, record_id, action, old_data, new_data, changed_by, changed_at) VALUES
+    (1, 'accounts', 1, 'UPDATE', '{"balance": 5000000}', '{"balance": 4000000}', 'admin', NOW()),
+    (2, 'transactions', 1, 'INSERT', NULL, '{"status": "completed"}', 'system', NOW());
+"""
+
+FINANCE_GROUND_TRUTH = {
+    "schema_name": "finance",
+    "expected_issues": [
+        {"type": "missing_not_null", "table": "branches", "column": "address",
+         "reason": "branch address is business-critical"},
+        {"type": "missing_not_null", "table": "transactions", "column": "reference_number",
+         "reason": "reference number is business-critical for audit trail"},
+        {"type": "missing_not_null", "table": "transactions", "column": "notes",
+         "reason": "transaction notes may be required for compliance"},
+        {"type": "missing_check", "table": "accounts", "column": "balance",
+         "reason": "balance >= 0"},
+        {"type": "missing_check", "table": "transactions", "column": "amount",
+         "reason": "amount > 0"},
+        {"type": "missing_check", "table": "transactions", "column": "fee",
+         "reason": "fee >= 0"},
+        {"type": "missing_foreign_key", "table": "accounts", "column": "customer_id",
+         "reason": "FK reference to customers"},
+        {"type": "missing_foreign_key", "table": "accounts", "column": "branch_id",
+         "reason": "FK reference to branches"},
+        {"type": "missing_foreign_key", "table": "transactions", "column": "from_account_id",
+         "reason": "FK reference to accounts"},
+        {"type": "missing_foreign_key", "table": "transactions", "column": "to_account_id",
+         "reason": "FK reference to accounts"},
+        {"type": "missing_index", "table": "accounts", "column": "branch_id",
+         "reason": "FK column without index"},
+        {"type": "missing_index", "table": "transactions", "column": "from_account_id",
+         "reason": "FK column without index"},
+        {"type": "missing_index", "table": "transactions", "column": "to_account_id",
+         "reason": "FK column without index"},
+        {"type": "missing_unique", "table": "branches", "column": "branch_code",
+         "reason": "branch code should be unique"},
+        {"type": "missing_unique", "table": "accounts", "column": "account_number",
+         "reason": "account number should be unique"},
+        {"type": "dirty_data", "table": "transactions", "column": "status",
+         "reason": "invalid status 'invalid_status' for transaction 4"},
+    ],
+    "deterministic_must_catch": [
+        {"type": "missing_check", "table": "accounts", "column": "balance"},
+        {"type": "missing_check", "table": "transactions", "column": "amount"},
+        {"type": "missing_foreign_key", "table": "transactions", "column": "from_account_id"},
+        {"type": "missing_foreign_key", "table": "transactions", "column": "to_account_id"},
+        {"type": "missing_unique", "table": "branches", "column": "branch_code"},
+    ],
+    "max_false_positives": 0
+}
+
+
+# ═══════════════════════════════════════════════════════════
+# SCHEMA 9: EDGE_CASES — Comprehensive edge case injection
+# ═══════════════════════════════════════════════════════════
+EDGE_CASES_DDL = """
+-- Edge case 1: Composite primary key
+CREATE TABLE user_roles (
+    userId INTEGER NOT NULL,
+    roleId INTEGER NOT NULL,
+    grantedAt TIMESTAMP DEFAULT NOW(),
+    grantedBy VARCHAR(50),
+    PRIMARY KEY (userId, roleId)
+);
+
+INSERT INTO user_roles (userId, roleId, grantedAt, grantedBy) VALUES
+    (1, 1, NOW(), 'admin'),
+    (1, 2, NOW(), 'admin'),
+    (2, 1, NOW(), 'admin');
+
+-- Edge case 2: Mixed default styles
+CREATE TABLE config_settings (
+    id SERIAL PRIMARY KEY,
+    setting_key VARCHAR(50) NOT NULL,
+    setting_value TEXT,
+    data_type VARCHAR(20) DEFAULT 'string',
+    is_sensitive BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO config_settings (id, setting_key, setting_value, data_type, is_sensitive, created_at) VALUES
+    (1, 'max_login_attempts', '5', 'integer', FALSE, NOW()),
+    (2, 'session_timeout', '3600', 'integer', FALSE, NOW()),
+    (3, 'api_key', 'sk-xxxxx', 'string', TRUE, NOW()),
+    (4, '', NULL, 'string', FALSE, NOW()),
+    (5, 'maintenance_mode', 'enabled', 'string', FALSE, NOW());
+
+-- Edge case 3: Numeric edge values
+CREATE TABLE measurements (
+    id SERIAL PRIMARY KEY,
+    sensor_id INTEGER NOT NULL,
+    temperature NUMERIC(8,4),
+    humidity NUMERIC(5,2),
+    pressure NUMERIC(10,3),
+    battery_percent SMALLINT,
+    recorded_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO measurements (id, sensor_id, temperature, humidity, pressure, battery_percent, recorded_at) VALUES
+    (1, 1, '23.4567', '65.00', '1013.250', 87, NOW()),
+    (2, 1, '24.1000', '66.50', '1013.500', 85, NOW()),
+    (3, 1, '-40.0000', '95.00', '1005.000', 5, NOW()),
+    (4, 2, NULL, NULL, NULL, NULL, NOW()),
+    (5, 2, '22.0000', '50.00', '1010.000', -5, NOW());
+
+-- Edge case 4: TEXT vs VARCHAR(255) + camelCase columns
+CREATE TABLE content_articles (
+    id SERIAL PRIMARY KEY,
+    slug VARCHAR(200) NOT NULL,
+    title VARCHAR(300),
+    summary TEXT,
+    body TEXT,
+    authorId INTEGER,
+    status VARCHAR(20) DEFAULT 'draft',
+    view_count INTEGER DEFAULT 0,
+    published_at TIMESTAMP
+);
+
+INSERT INTO content_articles (id, slug, title, summary, body, authorId, status, view_count, published_at) VALUES
+    (1, 'how-to-train-dragon', 'How to Train Your Dragon', 'A guide', '<p>Full article here</p>', 1, 'published', 1500, NOW()),
+    (2, 'cooking-101', 'Cooking 101', 'Beginner guide', '<p>Recipes</p>', NULL, 'draft', 0, NULL),
+    (3, 'deleted-article', NULL, NULL, NULL, NULL, 'archived', -10, NULL);
+
+-- Edge case 5: Polymorphic FK via entity_type + entity_id
+CREATE TABLE comments (
+    id SERIAL PRIMARY KEY,
+    entityType VARCHAR(20) NOT NULL,
+    entityId INTEGER NOT NULL,
+    userId INTEGER,
+    body TEXT NOT NULL,
+    createdAt TIMESTAMP DEFAULT NOW()
+);
+
+INSERT INTO comments (id, entityType, entityId, userId, body, createdAt) VALUES
+    (1, 'article', 1, 1, 'Great post!', NOW()),
+    (2, 'article', 1, 2, 'Thanks for sharing', NOW()),
+    (3, 'photo', 99, 1, 'Nice photo', NOW()),
+    (4, 'video', 1, 999, 'Cool video', NOW());
+
+-- Edge case 6: Status with complex values + JSONB
+CREATE TABLE task_queue (
+    id BIGSERIAL PRIMARY KEY,
+    taskName VARCHAR(200) NOT NULL,
+    priority SMALLINT DEFAULT 5,
+    status VARCHAR(20) DEFAULT 'queued',
+    payload JSONB,
+    attempts INTEGER DEFAULT 0,
+    lastError TEXT,
+    scheduledFor TIMESTAMP,
+    createdAt TIMESTAMP DEFAULT NOW()
+);
+
+INSERT INTO task_queue (id, taskName, priority, status, payload, attempts, lastError, scheduledFor, createdAt) VALUES
+    (1, 'send_email', 1, 'completed', '{"to": "user@example.com"}', 1, NULL, NULL, NOW()),
+    (2, 'process_image', 5, 'failed', '{"path": "/tmp/img.jpg"}', 3, 'Out of memory', NULL, NOW()),
+    (3, 'invalid_task', 10, 'unknown', '{}', 0, NULL, NULL, NOW());
+
+-- Edge case 7: Primary key on non-id column
+CREATE TABLE currencies (
+    code CHAR(3) PRIMARY KEY,
+    name VARCHAR(50) NOT NULL,
+    symbol VARCHAR(5) NOT NULL,
+    decimals SMALLINT DEFAULT 2
+);
+
+INSERT INTO currencies (code, name, symbol, decimals) VALUES
+    ('IDR', 'Indonesian Rupiah', 'Rp', 0),
+    ('USD', 'US Dollar', '$', 2),
+    ('EUR', 'Euro', '€', 2);
+"""
+
+EDGE_CASES_GROUND_TRUTH = {
+    "schema_name": "edge_cases",
+    "expected_issues": [
+        # --- user_roles (composite PK — PK columns are valid naming) ---
+        # userId/roleId are composite PK columns, not naming violations
+        # grantedBy still needs NOT NULL
+        # Non-PK columns still flagged
+        {"type": "naming_violation", "table": "user_roles", "column": "grantedat",
+         "reason": "flatcase grantedAt -> granted_at"},
+        {"type": "naming_violation", "table": "user_roles", "column": "grantedby",
+         "reason": "flatcase grantedBy -> granted_by"},
+        # --- config_settings ---
+        {"type": "missing_unique", "table": "config_settings", "column": "setting_key",
+         "reason": "setting_key should be unique"},
+        {"type": "dirty_data", "table": "config_settings", "column": "setting_key",
+         "reason": "empty string in setting_key"},
+        # --- content_articles ---
+        {"type": "naming_violation", "table": "content_articles", "column": "authorid",
+         "reason": "flatcase authorid -> author_id"},
+        {"type": "dirty_data", "table": "content_articles", "column": "title",
+         "reason": "NULL title in row 3"},
+        {"type": "dirty_data", "table": "content_articles", "column": "status",
+         "reason": "invalid status 'archived' for row 3"},
+        {"type": "missing_not_null", "table": "content_articles", "column": "status",
+         "reason": "status is business-critical"},
+        # --- comments (polymorphic FK) ---
+        {"type": "naming_violation", "table": "comments", "column": "entitytype",
+         "reason": "flatcase entityType -> entity_type"},
+        {"type": "naming_violation", "table": "comments", "column": "entityid",
+         "reason": "flatcase entityId -> entity_id"},
+        {"type": "naming_violation", "table": "comments", "column": "userid",
+         "reason": "flatcase userId -> user_id"},
+        {"type": "naming_violation", "table": "comments", "column": "createdat",
+         "reason": "flatcase createdAt -> created_at"},
+        # --- task_queue ---
+        {"type": "naming_violation", "table": "task_queue", "column": "taskname",
+         "reason": "flatcase taskName -> task_name"},
+        {"type": "naming_violation", "table": "task_queue", "column": "lasterror",
+         "reason": "flatcase lastError -> last_error"},
+        {"type": "naming_violation", "table": "task_queue", "column": "scheduledfor",
+         "reason": "flatcase scheduledFor -> scheduled_for"},
+        {"type": "naming_violation", "table": "task_queue", "column": "createdat",
+         "reason": "flatcase createdAt -> created_at"},
+        {"type": "missing_not_null", "table": "task_queue", "column": "status",
+         "reason": "status is business-critical"},
+        {"type": "dirty_data", "table": "task_queue", "column": "status",
+         "reason": "invalid status 'unknown' for task 3"},
+        # --- Dirty data ---
+        {"type": "dirty_data", "table": "measurements", "column": "battery_percent",
+         "reason": "negative battery_percent -5"},
+        {"type": "dirty_data", "table": "content_articles", "column": "view_count",
+         "reason": "negative view_count -10"},
+    ],
+    "deterministic_must_catch": [
+        {"type": "naming_violation", "table": "content_articles", "column": "authorid"},
+        {"type": "naming_violation", "table": "comments", "column": "userid"},
+        {"type": "missing_unique", "table": "config_settings", "column": "setting_key"},
+        {"type": "dirty_data", "table": "measurements", "column": "battery_percent"},
+    ],
+    "max_false_positives": 2
+}
+
+
+ALL_TEST_SCHEMAS = [
+    {"ddl": ECOMMERCE_DDL, "ground_truth": ECOMMERCE_GROUND_TRUTH},
+    {"ddl": SAAS_DDL, "ground_truth": SAAS_GROUND_TRUTH},
+    {"ddl": HOSPITAL_DDL, "ground_truth": HOSPITAL_GROUND_TRUTH},
+    {"ddl": CLEAN_DDL, "ground_truth": CLEAN_GROUND_TRUTH},
+    {"ddl": INVENTORY_DDL, "ground_truth": INVENTORY_GROUND_TRUTH},
+    {"ddl": SOCIAL_DDL, "ground_truth": SOCIAL_GROUND_TRUTH},
+    {"ddl": SUPABASE_DDL, "ground_truth": SUPABASE_GROUND_TRUTH},
+    {"ddl": FINANCE_DDL, "ground_truth": FINANCE_GROUND_TRUTH},
+    {"ddl": EDGE_CASES_DDL, "ground_truth": EDGE_CASES_GROUND_TRUTH},
+]

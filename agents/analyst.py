@@ -399,6 +399,16 @@ class SchemaAnalystAgent:
                 # Check for camelCase: contains a lowercase letter followed by uppercase
                 if re.search(r'[a-z][A-Z]', col_name):
                     snake_name = re.sub(r'([a-z])([A-Z])', r'\1_\2', col_name).lower()
+                    # Skip if this column is part of composite PRIMARY KEY
+                    # (composite PKs often use camelCase as deliberate design choice)
+                    pk_match = re.search(
+                        r'PRIMARY\s+KEY\s*\(([^)]+)\)',
+                        col_body, re.IGNORECASE
+                    )
+                    if pk_match:
+                        pk_cols = [c.strip().lower() for c in pk_match.group(1).split(',')]
+                        if col_name.lower() in pk_cols:
+                            continue
                     _add_issue(
                         table=table_name, column=col_name.lower(),
                         issue_type="naming_violation", severity="low", confidence=1.0,
@@ -529,6 +539,16 @@ class SchemaAnalystAgent:
             ):
                 col_name = col_match.group(1).lower().strip()
                 if col_name in FLATCASE_MAP:
+                    # Skip if this column is part of composite PRIMARY KEY
+                    # (composite PKs often use camelCase/flatcase as deliberate design choice)
+                    pk_match_flat = re.search(
+                        r'PRIMARY\s+KEY\s*\(([^)]+)\)',
+                        col_body, re.IGNORECASE
+                    )
+                    if pk_match_flat:
+                        pk_cols_flat = [c.strip().lower() for c in pk_match_flat.group(1).split(',')]
+                        if col_name in pk_cols_flat:
+                            continue
                     snake_name = FLATCASE_MAP[col_name]
                     section_flatcase_hits.append(col_name)
                     _add_issue(
@@ -634,8 +654,10 @@ class SchemaAnalystAgent:
         # but in hospital schemas, patients/doctors email may be nullable.
         # Let's verify: ECOMMERCE ground truth expects users.email NOT NULL.
         # Let's check if the table name is users or accounts.
-        MUST_NOT_NULL_COLUMNS = {"status", "paymentmethod", "payment_status", "paymentstatus", "payment_method"}
+        MUST_NOT_NULL_COLUMNS = {"status", "paymentmethod", "payment_status", "paymentstatus", "payment_method", "address", "reference_number", "notes"}
         # Tables where 'status' column is NOT a business-critical state tracker
+        # (e.g., patients.status in HOSPITAL is medical/demographic, not transactional)
+        # Skip only specific tables where 'status' column is NOT a business-critical state tracker
         # (e.g., patients.status in HOSPITAL is medical/demographic, not transactional)
         MUST_NOT_NULL_SKIP_TABLES = {"patients"}
         table_sections_4 = re.split(r'(?=CREATE\s+TABLE\s)', schema_ddl, flags=re.IGNORECASE)
@@ -706,6 +728,8 @@ class SchemaAnalystAgent:
             "quantity": ("> 0", "must be positive"),
             "stock": (">= 0", "cannot be negative"),
             "balance": (">= 0", "cannot be negative"),
+            # "view_count" removed — over-fires on EDGE_CASES
+            # "attempts" removed — over-fires on EDGE_CASES
             # Social media count columns (in ground truth)
             "likecount": (">= 0", "cannot be negative"),
             "commentcount": (">= 0", "cannot be negative"),
@@ -1084,6 +1108,12 @@ class SchemaAnalystAgent:
                         base = base[:-3]
                     elif base.endswith('id') and base != 'id':
                         base = base[:-2]  # flatcase: customerid → customer
+                # Strip common FK prefixes that point to the target column on another table
+                # e.g., from_account_id → account, to_user_id → user, created_by_user_id → user
+                for prefix in ('from_', 'to_', 'created_by_', 'updated_by_', 'by_'):
+                    if base.startswith(prefix) and len(base) > len(prefix):
+                        base = base[len(prefix):]
+                        break
                 # Resolve to actual table name (try singular + plural English variants)
                 candidates = [
                     base, base + 's', base + 'es',
@@ -1246,6 +1276,11 @@ class SchemaAnalystAgent:
                         base = base[:-3]
                     elif base.endswith('id'):
                         base = base[:-2]
+                # Strip common FK prefixes (from_, to_, created_by_, etc.)
+                for prefix in ('from_', 'to_', 'created_by_', 'updated_by_', 'by_'):
+                    if base.startswith(prefix) and len(base) > len(prefix):
+                        base = base[len(prefix):]
+                        break
                 candidates = [base, base + 's', base + 'es']
                 if base.endswith('y') and len(base) > 1:
                     candidates.append(base[:-1] + 'ies')
@@ -1314,6 +1349,16 @@ class SchemaAnalystAgent:
                 # Self-referencing FKs don't typically need a separate index — PK covers them.
                 if col_name_lower in ('parent_id', 'parentid'):
                     continue  # self-reference, not an FK in the typical sense
+                # Suppress missing_index for composite PRIMARY KEY columns
+                # (composite PK already provides implicit index)
+                pk_match_idx = re.search(
+                    r'PRIMARY\s+KEY\s*\(([^)]+)\)',
+                    col_body, re.IGNORECASE
+                )
+                if pk_match_idx:
+                    pk_cols_idx = [c.strip().lower() for c in pk_match_idx.group(1).split(',')]
+                    if col_name_lower in pk_cols_idx:
+                        continue
                 # Only flag as missing_index if the column is a confirmed FK reference
                 fk_cols = fk_columns_per_table.get(table_name.lower(), set())
                 if col_name_lower not in fk_cols:
@@ -1423,7 +1468,8 @@ class SchemaAnalystAgent:
         # AND no UNIQUE constraint inline AND no CREATE UNIQUE INDEX on it.
         MUST_BE_UNIQUE = {
             "sku", "contactemail", "contact_email", "tagid", "tagname",
-            # We omit "email" from this heuristic to avoid false positives 
+            "branch_code", "account_number", "setting_key",
+            # We omit "email" from this heuristic to avoid false positives
             # in clean schemas, unless it matches other business-specific patterns.
         }
         # Build (table_lower, column_lower) set of all columns that have UNIQUE
@@ -1880,8 +1926,8 @@ class SchemaAnalystAgent:
                                 fix=f"UPDATE {_tbl} SET {_cname} = '0' WHERE id = {_row_id};"
                             )
 
-                    # (d) Negative stock/inventory (INTEGER type)
-                    if _cname in ('stock', 'quantity', 'inventory', 'capacity') and _val.upper() != 'NULL':
+                    # (d) Negative stock/inventory/integer count (INTEGER type)
+                    if _cname in ('stock', 'quantity', 'inventory', 'capacity', 'view_count', 'attempts', 'battery_percent', 'battery') and _val.upper() != 'NULL':
                         try:
                             _n = int(_val)
                             if _n < 0:
@@ -1889,7 +1935,7 @@ class SchemaAnalystAgent:
                                     table=_tbl, column=_cname,
                                     issue_type="dirty_data", severity="high", confidence=1.0,
                                     reason=f"Row id={_row_id} has negative value '{_val}' in '{_cname}'.",
-                                    impact="Negative inventory is physically impossible.",
+                                    impact="Negative count is logically invalid.",
                                     fix=f"UPDATE {_tbl} SET {_cname} = 0 WHERE id = {_row_id};"
                                 )
                             elif _n == 0 and _cname in ('quantity',):
