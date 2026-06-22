@@ -71,7 +71,7 @@ def validate_issue_report(data: dict) -> bool:
         logger.warning(f"validate_issue_report: missing 'issues' key. Keys present: {list(data.keys()) if data else 'None'}")
         return False
     for i, issue in enumerate(data["issues"]):
-        required = ["type", "table", "severity", "suggested_fix"]
+        required = ["type", "table", "severity"]
         missing = [k for k in required if k not in issue]
         if missing:
             logger.warning(f"validate_issue_report: issue #{i} missing fields: {missing}")
