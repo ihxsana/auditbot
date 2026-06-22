@@ -329,6 +329,7 @@ class SchemaAnalystAgent:
             existing_col_types.add(col_type_key)
 
         next_id = len(issues) + 1
+        llm_issue_count_for_voting = len(issues)  # Snapshot before rules add
 
         def _add_issue(table, column, issue_type, severity, confidence, reason, impact, fix):
             nonlocal next_id
@@ -2095,7 +2096,7 @@ class SchemaAnalystAgent:
         dropped_count = 0
         
         # Separate dirty_data issues into LLM-origin and rule-origin
-        # Rule issues have id > len(llm_initial_keys) (appended after LLM issues)
+        # Rule issues have id > llm_issue_count_for_voting (set before rules ran)
         dirty_data_rules = []
         
         for iss in result["issues"]:
@@ -2104,7 +2105,7 @@ class SchemaAnalystAgent:
                 continue
             iss_id = iss.get("id", "")
             iss_num = int(iss_id.replace("issue_", "")) if iss_id.startswith("issue_") else 0
-            if iss_num > len(llm_initial_keys):
+            if iss_num > llm_issue_count_for_voting:
                 dirty_data_rules.append(iss)
             else:
                 # Drop ALL LLM dirty_data — rules handle it deterministically
