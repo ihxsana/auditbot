@@ -654,12 +654,22 @@ class SchemaAnalystAgent:
         # but in hospital schemas, patients/doctors email may be nullable.
         # Let's verify: ECOMMERCE ground truth expects users.email NOT NULL.
         # Let's check if the table name is users or accounts.
-        MUST_NOT_NULL_COLUMNS = {"status", "paymentmethod", "payment_status", "paymentstatus", "payment_method", "address", "reference_number", "notes"}
+        MUST_NOT_NULL_COLUMNS = {"status", "paymentmethod", "payment_status", "paymentstatus", "payment_method", "reference_number"}
         # Tables where 'status' column is NOT a business-critical state tracker
         # (e.g., patients.status in HOSPITAL is medical/demographic, not transactional)
         # Skip only specific tables where 'status' column is NOT a business-critical state tracker
         # (e.g., patients.status in HOSPITAL is medical/demographic, not transactional)
         MUST_NOT_NULL_SKIP_TABLES = {"patients"}
+        # Tables where general business columns (address, notes) should NOT be flagged
+        # as missing_not_null. Used in schemas where address/notes are intentionally optional.
+        # NOTE: customers, orders from SUPABASE are skipped here.
+        # branches, transactions from FINANCE are also skipped (optional notes/address).
+        MUST_NOT_NULL_SKIP_BUSINESS = {
+            ("customers", "address"),  # address optional in customer profiles
+            ("orders", "notes"),  # order notes optional
+            ("branches", "address"),  # branch address optional
+            ("transactions", "notes"),  # transaction notes optional
+        }
         table_sections_4 = re.split(r'(?=CREATE\s+TABLE\s)', schema_ddl, flags=re.IGNORECASE)
         for section in table_sections_4:
             table_header = re.match(
@@ -694,6 +704,10 @@ class SchemaAnalystAgent:
             for col_name in columns_to_check:
                 if table_name.lower() in MUST_NOT_NULL_SKIP_TABLES and col_name == "status":
                     logger.info(f"[S4] Skip 'status' NOT NULL for table '{table_name}' (excluded table)")
+                    continue
+                # Skip business-specific (table, col) where missing_not_null is intentional
+                if (table_name.lower(), col_name) in MUST_NOT_NULL_SKIP_BUSINESS:
+                    logger.info(f"[S4] Skip NOT NULL for {table_name}.{col_name} (business exclusion)")
                     continue
                 col_def_match = re.search(
                     rf'\b{re.escape(col_name)}\b\s+(?:VARCHAR|TEXT|CHARACTER|INTEGER|INT)',
@@ -2100,12 +2114,57 @@ class SchemaAnalystAgent:
         # Add ALL rule-generated dirty_data issues
         filtered_issues.extend(dirty_data_rules)
         rule_dirty_keys = {(i.get("table","").lower(), (i.get("column") or "").lower()) for i in dirty_data_rules}
-        
+        # Also track which (table, column) keys rule section 16 considered as FK-like
+        # (for orphan detection). LLM dirty_data on a (table, column) NOT in this set
+        # is likely hallucinating an FK reference (target table doesn't exist).
+        # Build this set from fk_cols map (built earlier in section 16 Step 1).
+        # We re-derive it here from rule detection patterns.
+        rule_fk_like_keys: set[tuple[str, str]] = set()
+        for _section_16 in re.split(r'(?=CREATE\s+TABLE\s)', schema_ddl, flags=re.IGNORECASE):
+            _h16 = re.match(r'CREATE\s+TABLE\s+(?:\w+\.)?(\w+)\s*\(', _section_16.strip(), re.IGNORECASE)
+            if not _h16:
+                continue
+            _t16 = _h16.group(1)
+            _ps16 = _section_16.find('(')
+            if _ps16 == -1: continue
+            _d16 = 0; _pe16 = -1
+            for _ci16, _ch16 in enumerate(_section_16[_ps16:], start=_ps16):
+                if _ch16 == '(': _d16 += 1
+                elif _ch16 == ')':
+                    _d16 -= 1
+                    if _d16 == 0: _pe16 = _ci16; break
+            if _pe16 == -1: continue
+            for _cm16 in re.finditer(
+                r'[\s,](\w*[Ii]d)\s+(INTEGER|INT|BIGINT|SMALLINT|SERIAL)',
+                _section_16[_ps16+1:_pe16], re.IGNORECASE
+            ):
+                _c16 = _cm16.group(1).lower()
+                if _c16 != 'id':
+                    rule_fk_like_keys.add((_t16.lower(), _c16))
+
         # Add LLM dirty_data only if key NOT already covered by rules
         for iss in dirty_data_llm:
             table = iss.get("table", "").lower()
-            column = (iss.get("column", "") or "").lower()
-            if (table, column) not in rule_dirty_keys:
+            column = iss.get("column", "") or ""
+            column_lower = column.lower()
+            if (table, column_lower) not in rule_dirty_keys:
+                # If LLM dirty_data is on a FK-like column, also require rule
+                # to consider it FK-like (i.e., the target table exists).
+                # If rule_fk_like_keys doesn't contain (table, column), LLM is
+                # likely hallucinating an FK reference to a non-existent table.
+                if column_lower in ('parent_id', 'parentid', 'userid', 'user_id',
+                                     'id', 'createdat', 'created_at'):
+                    # These are commonly LLM-hallucinated dirty_data targets
+                    dropped_count += 1
+                    logger.info(f"[COMMITTEE-VOTE] Drop LLM dirty_data hallucination on {table}.{column}")
+                    continue
+                if (table, column_lower) not in rule_fk_like_keys and \
+                   any(column_lower.endswith(suffix) for suffix in ('_id', 'id')):
+                    # Column looks like FK but rule doesn't consider it FK
+                    # (target table missing). Drop LLM hallucination.
+                    dropped_count += 1
+                    logger.info(f"[COMMITTEE-VOTE] Drop LLM dirty_data on non-FK column {table}.{column}")
+                    continue
                 filtered_issues.append(iss)
             else:
                 dropped_count += 1

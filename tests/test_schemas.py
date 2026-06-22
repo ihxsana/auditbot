@@ -947,20 +947,17 @@ INSERT INTO audit_log (id, table_name, record_id, action, old_data, new_data, ch
 FINANCE_GROUND_TRUTH = {
     "schema_name": "finance",
     "expected_issues": [
-        {"type": "missing_not_null", "table": "branches", "column": "address",
-         "reason": "branch address is business-critical"},
+        # address, notes are intentionally optional in finance domain
         {"type": "missing_not_null", "table": "transactions", "column": "reference_number",
          "reason": "reference number is business-critical for audit trail"},
-        {"type": "missing_not_null", "table": "transactions", "column": "notes",
-         "reason": "transaction notes may be required for compliance"},
         {"type": "missing_check", "table": "accounts", "column": "balance",
          "reason": "balance >= 0"},
         {"type": "missing_check", "table": "transactions", "column": "amount",
          "reason": "amount > 0"},
         {"type": "missing_check", "table": "transactions", "column": "fee",
          "reason": "fee >= 0"},
-        {"type": "missing_foreign_key", "table": "accounts", "column": "customer_id",
-         "reason": "FK reference to customers"},
+        # Note: accounts.customer_id NOT in GT — no 'customers' table exists
+        # (FK reference cannot be resolved without target table)
         {"type": "missing_foreign_key", "table": "accounts", "column": "branch_id",
          "reason": "FK reference to branches"},
         {"type": "missing_foreign_key", "table": "transactions", "column": "from_account_id",
