@@ -2087,88 +2087,31 @@ class SchemaAnalystAgent:
             type_count_per_table[key] = type_count_per_table.get(key, 0) + 1
 
         # Strategy: identify LLM-only issues in RULE_DOMINANT_TYPES and drop them.
-        # For dirty_data specifically: use two-pass approach to ensure rule issues
-        # take precedence over LLM duplicates.
+        # For dirty_data: rules (section 16) now cover 100%. All LLM dirty_data
+        # is noise/hallucination. Drop ALL LLM dirty_data, keep only rule versions.
+        # For other types: standard vote filter (keep if in_rule or consensus).
         before_vote = len(result["issues"])
         filtered_issues = []
         dropped_count = 0
         
         # Separate dirty_data issues into LLM-origin and rule-origin
-        dirty_data_rules = []  # dirty_data issues from post-processor (section 16)
-        dirty_data_llm = []    # dirty_data issues from LLM
+        # Rule issues have id > len(llm_initial_keys) (appended after LLM issues)
+        dirty_data_rules = []
         
         for iss in result["issues"]:
             itype = iss.get("type", "").lower()
             if itype != "dirty_data":
                 continue
-            table = iss.get("table", "").lower()
-            column = (iss.get("column", "") or "").lower()
-            key = (table, column, itype)
             iss_id = iss.get("id", "")
             iss_num = int(iss_id.replace("issue_", "")) if iss_id.startswith("issue_") else 0
             if iss_num > len(llm_initial_keys):
                 dirty_data_rules.append(iss)
             else:
-                dirty_data_llm.append(iss)
-        
-        # Add ALL rule-generated dirty_data issues
-        filtered_issues.extend(dirty_data_rules)
-        rule_dirty_keys = {(i.get("table","").lower(), (i.get("column") or "").lower()) for i in dirty_data_rules}
-        # Also track which (table, column) keys rule section 16 considered as FK-like
-        # (for orphan detection). LLM dirty_data on a (table, column) NOT in this set
-        # is likely hallucinating an FK reference (target table doesn't exist).
-        # Build this set from fk_cols map (built earlier in section 16 Step 1).
-        # We re-derive it here from rule detection patterns.
-        rule_fk_like_keys: set[tuple[str, str]] = set()
-        for _section_16 in re.split(r'(?=CREATE\s+TABLE\s)', schema_ddl, flags=re.IGNORECASE):
-            _h16 = re.match(r'CREATE\s+TABLE\s+(?:\w+\.)?(\w+)\s*\(', _section_16.strip(), re.IGNORECASE)
-            if not _h16:
-                continue
-            _t16 = _h16.group(1)
-            _ps16 = _section_16.find('(')
-            if _ps16 == -1: continue
-            _d16 = 0; _pe16 = -1
-            for _ci16, _ch16 in enumerate(_section_16[_ps16:], start=_ps16):
-                if _ch16 == '(': _d16 += 1
-                elif _ch16 == ')':
-                    _d16 -= 1
-                    if _d16 == 0: _pe16 = _ci16; break
-            if _pe16 == -1: continue
-            for _cm16 in re.finditer(
-                r'[\s,](\w*[Ii]d)\s+(INTEGER|INT|BIGINT|SMALLINT|SERIAL)',
-                _section_16[_ps16+1:_pe16], re.IGNORECASE
-            ):
-                _c16 = _cm16.group(1).lower()
-                if _c16 != 'id':
-                    rule_fk_like_keys.add((_t16.lower(), _c16))
-
-        # Add LLM dirty_data only if key NOT already covered by rules
-        for iss in dirty_data_llm:
-            table = iss.get("table", "").lower()
-            column = iss.get("column", "") or ""
-            column_lower = column.lower()
-            if (table, column_lower) not in rule_dirty_keys:
-                # If LLM dirty_data is on a FK-like column, also require rule
-                # to consider it FK-like (i.e., the target table exists).
-                # If rule_fk_like_keys doesn't contain (table, column), LLM is
-                # likely hallucinating an FK reference to a non-existent table.
-                if column_lower in ('parent_id', 'parentid', 'userid', 'user_id',
-                                     'id', 'createdat', 'created_at'):
-                    # These are commonly LLM-hallucinated dirty_data targets
-                    dropped_count += 1
-                    logger.info(f"[COMMITTEE-VOTE] Drop LLM dirty_data hallucination on {table}.{column}")
-                    continue
-                if (table, column_lower) not in rule_fk_like_keys and \
-                   any(column_lower.endswith(suffix) for suffix in ('_id', 'id')):
-                    # Column looks like FK but rule doesn't consider it FK
-                    # (target table missing). Drop LLM hallucination.
-                    dropped_count += 1
-                    logger.info(f"[COMMITTEE-VOTE] Drop LLM dirty_data on non-FK column {table}.{column}")
-                    continue
-                filtered_issues.append(iss)
-            else:
+                # Drop ALL LLM dirty_data — rules handle it deterministically
                 dropped_count += 1
-                logger.info(f"[COMMITTEE-VOTE] Drop LLM dirty_data duplicate: {table}.{column}")
+        
+        # Add ONLY rule-generated dirty_data issues
+        filtered_issues.extend(dirty_data_rules)
         
         # Now process all non-dirty_data issues with standard voting
         for iss in result["issues"]:
