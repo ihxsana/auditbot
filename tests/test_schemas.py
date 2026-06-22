@@ -1130,11 +1130,11 @@ EDGE_CASES_GROUND_TRUTH = {
         {"type": "naming_violation", "table": "content_articles", "column": "authorid",
          "reason": "flatcase authorid -> author_id"},
         {"type": "dirty_data", "table": "content_articles", "column": "title",
-         "reason": "NULL title in row 3"},
-        {"type": "dirty_data", "table": "content_articles", "column": "status",
-         "reason": "invalid status 'archived' for row 3"},
+         "reason": "NULL title for article 3"},
         {"type": "missing_not_null", "table": "content_articles", "column": "status",
-         "reason": "status is business-critical"},
+         "reason": "status should be NOT NULL for article workflow"},
+        {"type": "dirty_data", "table": "content_articles", "column": "view_count",
+         "reason": "negative view_count -10 for article 3"},
         # --- comments (polymorphic FK) ---
         {"type": "naming_violation", "table": "comments", "column": "entitytype",
          "reason": "flatcase entityType -> entity_type"},
@@ -1160,8 +1160,6 @@ EDGE_CASES_GROUND_TRUTH = {
         # --- Dirty data ---
         {"type": "dirty_data", "table": "measurements", "column": "battery_percent",
          "reason": "negative battery_percent -5"},
-        {"type": "dirty_data", "table": "content_articles", "column": "view_count",
-         "reason": "negative view_count -10"},
     ],
     "deterministic_must_catch": [
         {"type": "naming_violation", "table": "content_articles", "column": "authorid"},

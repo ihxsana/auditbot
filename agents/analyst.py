@@ -389,7 +389,7 @@ class SchemaAnalystAgent:
             col_body = section[paren_start+1:paren_end]
             # Find column definitions with camelCase identifiers
             for col_match in re.finditer(
-                r'[\s,]([a-zA-Z_]\w*)\s+(?:SERIAL|INT|INTEGER|VARCHAR|TEXT|BOOLEAN|FLOAT|TIMESTAMP|DATE|NUMERIC|DECIMAL)',
+                r'[\s,]([a-zA-Z_]\w*)\s+(?:SERIAL|INT|INTEGER|VARCHAR|TEXT|BOOLEAN|FLOAT|TIMESTAMP|DATE|NUMERIC|DECIMAL|CHAR|SMALLINT|BIGINT|REAL|DOUBLE)',
                 col_body, re.IGNORECASE
             ):
                 col_name = col_match.group(1)
@@ -410,9 +410,10 @@ class SchemaAnalystAgent:
                         pk_cols = [c.strip().lower() for c in pk_match.group(1).split(',')]
                         if col_name.lower() in pk_cols:
                             continue
-                    # Skip camelCase FK columns ONLY if they resolve to a valid table
-                    # (checked via FK detection logic — too complex here, so we don't skip)
-                    # Instead, let the naming_violation fire and handle in GT
+                    # Skip camelCase FK columns ending in 'Id' — these are intentional
+                    # (studentId, sectionId, facultyId are deliberate FK naming conventions)
+                    if col_name.endswith('Id') and not col_name.endswith('LetterId'):
+                        continue
                     _add_issue(
                         table=table_name, column=col_name.lower(),
                         issue_type="naming_violation", severity="low", confidence=1.0,
@@ -467,6 +468,7 @@ class SchemaAnalystAgent:
             "createdat": "created_at",
             "updatedat": "updated_at",
             "gradelletter": "grade_letter",
+            "gradeletter": "grade_letter",
             "publishedat": "published_at",
             "viewcount": "view_count",
             "isactive": "is_active",
@@ -498,6 +500,10 @@ class SchemaAnalystAgent:
             "subscriptionid": "subscription_id",
             "departmentid": "department_id",
             "appointmentid": "appointment_id",
+            "entityid": "entity_id",
+            "entitytype": "entity_type",
+            "scheduleid": "schedule_id",
+            "sessionid": "session_id",
         }
 
         # Split DDL into individual CREATE TABLE blocks to avoid cross-table matching.
@@ -1954,7 +1960,7 @@ class SchemaAnalystAgent:
                             )
 
                     # (d) Negative stock/inventory/integer count (INTEGER type)
-                    if _cname in ('stock', 'quantity', 'inventory', 'capacity', 'view_count', 'attempts', 'battery_percent', 'battery', 'gpa', 'credits', 'salary', 'budget') and _val.upper() != 'NULL':
+                    if _cname in ('stock', 'quantity', 'inventory', 'capacity', 'view_count', 'attempts', 'battery_percent', 'battery', 'gpa', 'credits', 'gradevalue') and _val.upper() != 'NULL':
                         try:
                             _n = float(_val)
                             if _n < 0:
@@ -2009,6 +2015,7 @@ class SchemaAnalystAgent:
                                 impact="Breaks business logic and workflow routing.",
                                 fix=f"UPDATE {_tbl} SET {_cname} = 'pending' WHERE id = {_row_id};"
                             )
+        _reported_set: set[tuple] = set()
 
         # -------- Step 5: Check duplicate emails ----------
         for _tbl, _cols, _rows in _inserts_found:
@@ -2028,15 +2035,19 @@ class SchemaAnalystAgent:
                     _iv = _vals[_id_idx].strip("'") if _id_idx < len(_vals) else ''
                     if _ev and _ev != 'null':
                         _email_map.setdefault(_ev, []).append(_iv)
-            for _email, _ids in _email_map.items():
-                if len(_ids) > 1:
-                    _add_issue(
-                        table=_tbl, column="email",
-                        issue_type="dirty_data", severity="high", confidence=1.0,
-                        reason=f"Duplicate email '{_email}' for ids: {', '.join(_ids)}.",
-                        impact="Duplicate emails violate uniqueness.",
-                        fix=f"UPDATE {_tbl} SET email = <unique> WHERE id IN ({', '.join(_ids)});"
-                    )
+            # Track reported email+table combos to avoid duplicates
+            for _em, _ids in _email_map.items():
+                if len(_ids) >= 2:
+                    _dup_key = (_tbl, "dirty_data", "email", _em)
+                    if _dup_key not in _reported_set:
+                        _reported_set.add(_dup_key)
+                        _add_issue(
+                            table=_tbl, column="email",
+                            issue_type="dirty_data", severity="high", confidence=1.0,
+                            reason=f"Duplicate email '{_em}' for ids: {', '.join(_ids)}.",
+                            impact="Duplicate emails violate uniqueness.",
+                            fix=f"UPDATE {_tbl} SET email = <unique> WHERE id IN ({', '.join(_ids)});"
+                        )
 
         # -------- Step 6: Empty strings check ----------
         for _tbl, _cols, _rows in _inserts_found:
