@@ -873,6 +873,9 @@ ALL_TEST_SCHEMAS = [
 ]
 
 
+from tests.university_schema import UNIVERSITY_DDL, UNIVERSITY_GROUND_TRUTH
+
+
 # ═══════════════════════════════════════════════════════════
 # SCHEMA 8: FINANCE — Banking/transactions domain
 # ═══════════════════════════════════════════════════════════
@@ -1180,4 +1183,5 @@ ALL_TEST_SCHEMAS = [
     {"ddl": SUPABASE_DDL, "ground_truth": SUPABASE_GROUND_TRUTH},
     {"ddl": FINANCE_DDL, "ground_truth": FINANCE_GROUND_TRUTH},
     {"ddl": EDGE_CASES_DDL, "ground_truth": EDGE_CASES_GROUND_TRUTH},
+    {"ddl": UNIVERSITY_DDL, "ground_truth": UNIVERSITY_GROUND_TRUTH},
 ]

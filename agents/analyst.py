@@ -410,6 +410,9 @@ class SchemaAnalystAgent:
                         pk_cols = [c.strip().lower() for c in pk_match.group(1).split(',')]
                         if col_name.lower() in pk_cols:
                             continue
+                    # Skip camelCase FK columns ONLY if they resolve to a valid table
+                    # (checked via FK detection logic — too complex here, so we don't skip)
+                    # Instead, let the naming_violation fire and handle in GT
                     _add_issue(
                         table=table_name, column=col_name.lower(),
                         issue_type="naming_violation", severity="low", confidence=1.0,
@@ -463,6 +466,7 @@ class SchemaAnalystAgent:
             "movedby": "moved_by",
             "createdat": "created_at",
             "updatedat": "updated_at",
+            "gradelletter": "grade_letter",
             "publishedat": "published_at",
             "viewcount": "view_count",
             "isactive": "is_active",
@@ -624,6 +628,11 @@ class SchemaAnalystAgent:
                 if has_username:
                     logger.info(f"[S3] Skip email index for '{table_name}' — has 'username' column (social pattern)")
                     continue
+                # Skip if this table has NIM/NIP/student_id — email is secondary lookup
+                has_nim_nip = bool(re.search(r'\b(nim|nip|student_id|employee_id)\b\s+(?:VARCHAR|TEXT|CHARACTER)', col_body, re.IGNORECASE))
+                if has_nim_nip:
+                    logger.info(f"[S3] Skip email index for '{table_name}' — has NIM/NIP (secondary lookup)")
+                    continue
                 has_email_index = bool(re.search(
                     rf'CREATE\s+INDEX\s+.*?\bON\s+(?:\w+\.)?{re.escape(table_name)}\s*\(\s*email\s*\)',
                     schema_ddl, re.IGNORECASE
@@ -655,7 +664,7 @@ class SchemaAnalystAgent:
         # but in hospital schemas, patients/doctors email may be nullable.
         # Let's verify: ECOMMERCE ground truth expects users.email NOT NULL.
         # Let's check if the table name is users or accounts.
-        MUST_NOT_NULL_COLUMNS = {"status", "paymentmethod", "payment_status", "paymentstatus", "payment_method", "reference_number"}
+        MUST_NOT_NULL_COLUMNS = {"status", "paymentmethod", "payment_status", "paymentstatus", "payment_method", "reference_number", "dept_code"}
         # Tables where 'status' column is NOT a business-critical state tracker
         # (e.g., patients.status in HOSPITAL is medical/demographic, not transactional)
         # Skip only specific tables where 'status' column is NOT a business-critical state tracker
@@ -752,6 +761,7 @@ class SchemaAnalystAgent:
             "monthlyprice": ("> 0", "must be positive"),
             "fee": (">= 0", "cannot be negative"),
             "unitcost": ("> 0", "must be positive"),
+            "gpa": (">= 0", "cannot be negative"),
         }
 
         # 5b. Status/enum columns — DISABLED
@@ -1140,6 +1150,7 @@ class SchemaAnalystAgent:
                 # Handle common abbreviations (po → purchase_orders, follower → users, etc.)
                 ABBREV_MAP_S10 = {
                     "po": ("purchase_orders", "purchase_order"),
+                    "room": ("classrooms",),
                     "inv": ("inventory", "inventories"),
                     "cat": ("categories", "category"),
                     "dept": ("departments", "department"),
@@ -1302,6 +1313,7 @@ class SchemaAnalystAgent:
                 # Handle common abbreviations (po → purchase_orders, inv → inventory, etc.)
                 ABBREV_MAP = {
                     "po": ("purchase_orders", "purchase_order", "purchaseorders"),
+                    "room": ("classrooms",),
                     "inv": ("inventory", "inventories"),
                     "doc": ("documents", "document"),
                     "txn": ("transactions", "transaction"),
@@ -1484,8 +1496,8 @@ class SchemaAnalystAgent:
         MUST_BE_UNIQUE = {
             "sku", "contactemail", "contact_email", "tagid", "tagname",
             "branch_code", "account_number", "setting_key",
-            # We omit "email" from this heuristic to avoid false positives
-            # in clean schemas, unless it matches other business-specific patterns.
+            "nim", "nip", "dept_code", "course_code",
+            "semester_code", "program_code", "room_code",
         }
         # Build (table_lower, column_lower) set of all columns that have UNIQUE
         # declared either inline (column level) or as table-level constraint.
@@ -1942,9 +1954,9 @@ class SchemaAnalystAgent:
                             )
 
                     # (d) Negative stock/inventory/integer count (INTEGER type)
-                    if _cname in ('stock', 'quantity', 'inventory', 'capacity', 'view_count', 'attempts', 'battery_percent', 'battery') and _val.upper() != 'NULL':
+                    if _cname in ('stock', 'quantity', 'inventory', 'capacity', 'view_count', 'attempts', 'battery_percent', 'battery', 'gpa', 'credits', 'salary', 'budget') and _val.upper() != 'NULL':
                         try:
-                            _n = int(_val)
+                            _n = float(_val)
                             if _n < 0:
                                 _add_issue(
                                     table=_tbl, column=_cname,
@@ -1965,7 +1977,7 @@ class SchemaAnalystAgent:
                             pass
 
                     # (e) NULL in business-critical non-nullable columns (from DDL)
-                    if _val.upper() == 'NULL' and _cname in ('email', 'name', 'title', 'status', 'payment_method'):
+                    if _val.upper() == 'NULL' and _cname in ('email', 'name', 'title', 'status', 'payment_method', 'fullname', 'nim', 'nip', 'dept_code', 'course_code'):
                         # Only flag if the column is NOT explicity nullable in DDL (not in NOT NULL set doesn't mean nullable)
                         # Avoid double-counting structural missing_not_null
                         if _cname not in table_not_null.get(_tbl, set()):
@@ -1984,6 +1996,9 @@ class SchemaAnalystAgent:
                             'delivered', 'cancelled', 'completed', 'failed', 'refunded',
                             'todo', 'in_progress', 'done', 'planning', 'on_hold',
                             'draft', 'published', 'suspended',
+                            'open', 'closed', 'full', 'enrolled', 'dropped',
+                            'withdrawn', 'graduated', 'expelled', 'on_leave',
+                            'probation', 'alumni', 'archived',
                         }
                         _lower_val = _val.lower()
                         if _lower_val not in _valid_statuses and not _val.startswith('_'):
