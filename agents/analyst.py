@@ -169,10 +169,18 @@ class SchemaAnalystAgent:
                 last_error = e
                 logger.error(f"Attempt {attempt + 1} error: {type(e).__name__}: {e}")
                 if attempt == max_retries - 1:
-                    raise RuntimeError(f"Analyst failed after {max_retries} attempts: {e}")
+                    # Fall back to rules-only when LLM fails
+                    logger.warning("LLM failed completely, falling back to rules-only")
+                    result = {"issues": [], "summary": {"total": 0, "high": 0, "medium": 0, "low": 0}}
+                    result = self._post_process_issues(result, schema_ddl)
+                    logger.info(f"Rules-only fallback: {result['summary']}")
+                    return result
 
         logger.warning("Analyst: all retries exhausted, returning empty report")
-        return {"issues": [], "summary": {"total": 0, "high": 0, "medium": 0, "low": 0}}
+        result = {"issues": [], "summary": {"total": 0, "high": 0, "medium": 0, "low": 0}}
+        result = self._post_process_issues(result, schema_ddl)
+        logger.info(f"Rules-only fallback (validation exhausted): {result['summary']}")
+        return result
 
     def _committee_analysis(self, system_prompt: str, schema_ddl: str,
                             max_retries: int, committee_size: int) -> dict:
