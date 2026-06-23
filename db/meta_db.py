@@ -12,8 +12,10 @@ import logging
 
 logger = logging.getLogger("auditbot.db.meta_db")
 
-# Database file location — same directory as the auditbot package root
-_DB_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Database file location — /var/lib/auditbot/ to allow write access under
+# systemd's ProtectSystem=strict and ProtectHome=read-only sandboxing.
+# (Working dir /home/.../auditbot is read-only for the service.)
+_DB_DIR = "/var/lib/auditbot"
 META_DB_PATH = os.path.join(_DB_DIR, "db_doctor_meta.db")
 
 # ═══════════════════════════════════════════════════════════
@@ -129,7 +131,9 @@ def get_meta_connection() -> sqlite3.Connection:
     """
     conn = sqlite3.connect(META_DB_PATH)
     conn.row_factory = sqlite3.Row  # Enable dict-like row access
-    conn.execute("PRAGMA journal_mode=WAL")  # Better concurrent read performance
+    # NOTE: WAL mode intentionally disabled — writes journal/shm files next to DB
+    # which fails under systemd's PrivateTmp or ProtectSystem=strict.
+    # Default rollback journal works for single-process auditbot.
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
