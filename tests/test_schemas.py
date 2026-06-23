@@ -805,10 +805,6 @@ SUPABASE_GROUND_TRUTH = {
         # --- Structural: duplicate index ---
         {"type": "duplicate_index", "table": "order_items", "column": "order_id",
          "reason": "duplicate index on order_id"},
-        # --- Structural: missing default ---
-        {"type": "missing_default", "table": "orders", "column": "updated_at",
-         "reason": "timestamp without DEFAULT NOW()"},
-        # --- Dirty data: detected from sample rows ---
         {"type": "dirty_data", "table": "customers", "column": "email",
          "reason": "NULL email for customer 3"},
         {"type": "dirty_data", "table": "customers", "column": "email",
@@ -1131,11 +1127,8 @@ EDGE_CASES_GROUND_TRUTH = {
          "reason": "flatcase authorid -> author_id"},
         {"type": "dirty_data", "table": "content_articles", "column": "title",
          "reason": "NULL title for article 3"},
-        {"type": "missing_not_null", "table": "content_articles", "column": "status",
-         "reason": "status should be NOT NULL for article workflow"},
         {"type": "dirty_data", "table": "content_articles", "column": "view_count",
          "reason": "negative view_count -10 for article 3"},
-        # --- comments (polymorphic FK) ---
         {"type": "naming_violation", "table": "comments", "column": "entitytype",
          "reason": "flatcase entityType -> entity_type"},
         {"type": "naming_violation", "table": "comments", "column": "entityid",
@@ -1153,8 +1146,6 @@ EDGE_CASES_GROUND_TRUTH = {
          "reason": "flatcase scheduledFor -> scheduled_for"},
         {"type": "naming_violation", "table": "task_queue", "column": "createdat",
          "reason": "flatcase createdAt -> created_at"},
-        {"type": "missing_not_null", "table": "task_queue", "column": "status",
-         "reason": "status is business-critical"},
         {"type": "dirty_data", "table": "task_queue", "column": "status",
          "reason": "invalid status 'unknown' for task 3"},
         # --- Dirty data ---

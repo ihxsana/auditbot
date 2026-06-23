@@ -86,5 +86,63 @@
       "recall": 0.969,
       "f1": 0.796
     }
+  },
+  {
+    "timestamp": "2026-06-22T18:21:45.075362",
+    "iter": 1,
+    "regressions": [
+      {
+        "metric": "f1",
+        "current": 0.871,
+        "baseline": 0.955,
+        "delta": -0.084,
+        "severity": "medium"
+      },
+      {
+        "metric": "recall",
+        "current": 0.771,
+        "baseline": 0.924,
+        "delta": -0.153,
+        "severity": "high"
+      }
+    ],
+    "last_overall": {
+      "expected": 271,
+      "tp": 209,
+      "fp": 0,
+      "fn": 62,
+      "precision": 1.0,
+      "recall": 0.771,
+      "f1": 0.871
+    }
+  },
+  {
+    "timestamp": "2026-06-23T00:21:07.370613",
+    "iter": 1,
+    "regressions": [
+      {
+        "metric": "f1",
+        "current": 0.614,
+        "baseline": 0.871,
+        "delta": -0.257,
+        "severity": "high"
+      },
+      {
+        "metric": "recall",
+        "current": 0.443,
+        "baseline": 0.771,
+        "delta": -0.328,
+        "severity": "high"
+      }
+    ],
+    "last_overall": {
+      "expected": 271,
+      "tp": 120,
+      "fp": 0,
+      "fn": 151,
+      "precision": 1.0,
+      "recall": 0.443,
+      "f1": 0.614
+    }
   }
 ]

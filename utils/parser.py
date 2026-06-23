@@ -44,6 +44,23 @@ def safe_parse_json(text: str, max_retries: int = 3) -> dict | None:
             return json.loads(match.group(1).strip())
         except json.JSONDecodeError as e:
             logger.debug(f"Strategy 2 (markdown block) failed: {e}")
+    
+    # Strategy 2b: response starts with ```json but closing ``` is missing/truncated
+    match = re.search(r'```(?:json)?\s*(\{[\s\S]*\})', text)
+    if match:
+        try:
+            return json.loads(match.group(1).strip())
+        except json.JSONDecodeError as e:
+            logger.debug(f"Strategy 2b (missing closing) failed: {e}")
+    
+    # Strategy 2c: strip leading ```json and trailing text
+    cleaned = re.sub(r'^```(?:json)?\s*', '', text.strip())
+    cleaned = re.sub(r'\s*```\s*$', '', cleaned)
+    if cleaned != text.strip():
+        try:
+            return json.loads(cleaned.strip())
+        except json.JSONDecodeError as e:
+            logger.debug(f"Strategy 2c (strip backticks) failed: {e}")
 
     # Strategy 3: cari JSON object pertama
     match = re.search(r'(\{[\s\S]*\})', text)

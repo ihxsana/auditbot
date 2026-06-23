@@ -224,5 +224,86 @@
         "recommendation": "Review detection logic in _post_process_issues"
       }
     ]
+  },
+  {
+    "timestamp": "2026-06-22T18:21:45.089225",
+    "baseline_f1": 0.871,
+    "fixes": [
+      {
+        "type": "fn_report",
+        "issue_type": "dirty_data",
+        "fn_count": 21,
+        "recall": 0.5227272727272727,
+        "recommendation": "Review detection logic in _post_process_issues"
+      },
+      {
+        "type": "fn_report",
+        "issue_type": "missing_index",
+        "fn_count": 12,
+        "recall": 0.6842105263157895,
+        "recommendation": "Review detection logic in _post_process_issues"
+      },
+      {
+        "type": "fn_report",
+        "issue_type": "missing_foreign_key",
+        "fn_count": 12,
+        "recall": 0.7272727272727273,
+        "recommendation": "Review detection logic in _post_process_issues"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-06-23T00:21:07.472513",
+    "baseline_f1": 0.614,
+    "fixes": [
+      {
+        "type": "fn_report",
+        "issue_type": "naming_violation",
+        "fn_count": 50,
+        "recall": 0.2537313432835821,
+        "recommendation": "Review detection logic in _post_process_issues"
+      },
+      {
+        "type": "fn_report",
+        "issue_type": "missing_foreign_key",
+        "fn_count": 26,
+        "recall": 0.4090909090909091,
+        "recommendation": "Review detection logic in _post_process_issues"
+      },
+      {
+        "type": "fn_report",
+        "issue_type": "missing_index",
+        "fn_count": 22,
+        "recall": 0.42105263157894735,
+        "recommendation": "Review detection logic in _post_process_issues"
+      }
+    ]
+  },
+  {
+    "timestamp": "2026-06-23T06:27:04.172294",
+    "baseline_f1": 0.829,
+    "fixes": [
+      {
+        "type": "fn_report",
+        "issue_type": "dirty_data",
+        "fn_count": 21,
+        "recall": 0.5227272727272727,
+        "recommendation": "Review detection logic in _post_process_issues"
+      },
+      {
+        "type": "fn_report",
+        "issue_type": "missing_foreign_key",
+        "fn_count": 16,
+        "recall": 0.6363636363636364,
+        "recommendation": "Review detection logic in _post_process_issues"
+      },
+      {
+        "type": "fn_report",
+        "issue_type": "missing_index",
+        "fn_count": 14,
+        "recall": 0.631578947368421,
+        "recommendation": "Review detection logic in _post_process_issues"
+      }
+    ]
   }
 ]

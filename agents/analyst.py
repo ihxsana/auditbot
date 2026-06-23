@@ -735,6 +735,14 @@ class SchemaAnalystAgent:
                         col_body, re.IGNORECASE
                     ))
                     if not has_not_null:
+                        # Skip if column already has DEFAULT — DEFAULT provides safe fallback
+                        has_default = bool(re.search(
+                            rf'\b{re.escape(col_name)}\b\s+\S+(?:\s*\([^)]*\))?\s+DEFAULT\s+',
+                            col_body, re.IGNORECASE
+                        ))
+                        if has_default:
+                            logger.info(f"[S4] Skip NOT NULL for {table_name}.{col_name} — has DEFAULT")
+                            continue
                         _add_issue(
                             table=table_name, column=col_name,
                             issue_type="missing_not_null", severity="medium", confidence=0.9,
@@ -1141,7 +1149,7 @@ class SchemaAnalystAgent:
                         base = base[:-2]  # flatcase: customerid → customer
                 # Strip common FK prefixes that point to the target column on another table
                 # e.g., from_account_id → account, to_user_id → user, created_by_user_id → user
-                for prefix in ('from_', 'to_', 'created_by_', 'updated_by_', 'by_'):
+                for prefix in ('from_', 'to_', 'created_by_', 'updated_by_', 'by_', 'prerequisite_'):
                     if base.startswith(prefix) and len(base) > len(prefix):
                         base = base[len(prefix):]
                         break
@@ -1309,7 +1317,7 @@ class SchemaAnalystAgent:
                     elif base.endswith('id'):
                         base = base[:-2]
                 # Strip common FK prefixes (from_, to_, created_by_, etc.)
-                for prefix in ('from_', 'to_', 'created_by_', 'updated_by_', 'by_'):
+                for prefix in ('from_', 'to_', 'created_by_', 'updated_by_', 'by_', 'prerequisite_'):
                     if base.startswith(prefix) and len(base) > len(prefix):
                         base = base[len(prefix):]
                         break
@@ -1320,6 +1328,8 @@ class SchemaAnalystAgent:
                 ABBREV_MAP = {
                     "po": ("purchase_orders", "purchase_order", "purchaseorders"),
                     "room": ("classrooms",),
+                    "prerequisite": ("courses",),
+                    "prerequisite_course": ("courses",),
                     "inv": ("inventory", "inventories"),
                     "doc": ("documents", "document"),
                     "txn": ("transactions", "transaction"),
@@ -1721,12 +1731,27 @@ class SchemaAnalystAgent:
                 continue
             col_body = section[paren_start+1:paren_end]
             
+            # Build set of NOT NULL columns from the DDL body
+            column_not_null_set: set[str] = set()
+            for nn_match in re.finditer(
+                r'\b(\w+)\s+\S+(?:\s*\([^)]*\))?\s+NOT\s+NULL\b',
+                col_body, re.IGNORECASE
+            ):
+                column_not_null_set.add(nn_match.group(1).lower())
+            
             # Look for created-like timestamp columns AND updated-like timestamp columns
             for col_match in re.finditer(
                 r'\b(created|createdat|created_at|updated|updatedat|updated_at)\b\s+(?:TIMESTAMP|DATETIME|DATE|TIMESTAMPTZ)',
                 col_body, re.IGNORECASE
             ):
                 col_name = col_match.group(1)
+                # Skip updated/updated_at if nullable (no NOT NULL) — optional audit fields
+                # But keep if NOT NULL — they need DEFAULT for consistency
+                if col_name.lower() in ('updated', 'updatedat', 'updated_at'):
+                    if col_name.lower() in column_not_null_set:
+                        pass  # NOT NULL → keep checking for DEFAULT
+                    else:
+                        continue  # nullable → skip, intentional
                 # Check if it has a DEFAULT value
                 has_default = bool(re.search(
                     rf'\b{re.escape(col_name)}\b\s+\S+.*?\bDEFAULT\b',

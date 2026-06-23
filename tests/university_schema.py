@@ -1,6 +1,5 @@
-
 # ═══════════════════════════════════════════════════════════
-# SCHEMA 10: UNIVERSITY — Academic/education domain
+# SCHEMA 10: UNIVERSITY - Academic/education domain
 # Patterns: composite PK, self-ref FK, status fields, GPA decimal,
 #           many-to-many, audit timestamps, naming violations
 # ═══════════════════════════════════════════════════════════
@@ -111,31 +110,29 @@ CREATE TABLE classrooms (
 );
 
 INSERT INTO classrooms (id, room_code, building, capacity, room_type, has_projector, created_at) VALUES
-    (1, 'A-101', 'Gedung A', 40, 'lecture', TRUE, NOW()),
-    (2, 'A-201', 'Gedung A', 30, 'lab', TRUE, NOW()),
-    (3, 'B-101', 'Gedung B', 50, 'lecture', TRUE, NOW()),
-    (4, 'C-301', 'Gedung C', -10, 'seminar', FALSE, NOW());
+    (1, 'A101', 'Gedung A', 40, 'lecture', TRUE, NOW()),
+    (2, 'A201', 'Gedung A', 80, 'lecture', TRUE, NOW()),
+    (3, 'B101', 'Gedung B', 30, 'lab', TRUE, NOW()),
+    (4, 'B102', 'Gedung B', -10, 'lab', TRUE, NOW());
 
 CREATE TABLE courses (
     id SERIAL PRIMARY KEY,
-    course_code VARCHAR(15) NOT NULL,
-    title VARCHAR(200) NOT NULL,
-    description TEXT,
-    credits INTEGER NOT NULL DEFAULT 3,
+    course_code VARCHAR(10) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    credits INTEGER NOT NULL,
     department_id INTEGER NOT NULL,
-    course_type VARCHAR(20) DEFAULT 'wajib',
-    is_active BOOLEAN DEFAULT TRUE,
+    description TEXT,
     created_at TIMESTAMP DEFAULT NOW()
 );
 
-INSERT INTO courses (id, course_code, title, description, credits, department_id, course_type, is_active, created_at) VALUES
-    (1, 'IF101', 'Pemrograman Dasar', 'Mata kuliah pengantar pemrograman', 3, 1, 'wajib', TRUE, NOW()),
-    (2, 'IF201', 'Struktur Data dan Algoritma', 'Mata kuliah struktur data', 3, 1, 'wajib', TRUE, NOW()),
-    (3, 'IF301', 'Basis Data', 'Mata kuliah basis data relasional', 3, 1, 'wajib', TRUE, NOW()),
-    (4, 'SI101', 'Pengantar Sistem Informasi', 'Mata kuliah pengantar SI', 2, 2, 'wajib', TRUE, NOW()),
-    (5, 'SI201', 'Analisis dan Perancangan SI', 'Mata kuliah analisis SI', 3, 2, 'wajib', TRUE, NOW()),
-    (6, 'IF401', 'Kecerdasan Buatan', 'Mata kuliah AI', 3, 1, 'pilihan', TRUE, NOW()),
-    (7, 'XX001', '', NULL, -2, 99, 'unknown_type', TRUE, NOW());
+INSERT INTO courses (id, course_code, name, credits, department_id, description, created_at) VALUES
+    (1, 'CS101', 'Algoritma Pemrograman', 3, 1, 'Dasar algoritma dan pemrograman', NOW()),
+    (2, 'CS201', 'Struktur Data', 3, 1, 'Struktur data fundamental', NOW()),
+    (3, 'CS301', 'Basis Data', 3, 1, 'Sistem manajemen basis data', NOW()),
+    (4, 'IS101', 'Sistem Informasi', 3, 2, 'Pengantar sistem informasi', NOW()),
+    (5, 'IS201', 'Analisis Sistem', 3, 2, 'Analisis dan desain sistem', NOW()),
+    (6, 'IT101', 'Jaringan Komputer', 3, 3, 'Dasar jaringan komputer', NOW()),
+    (7, 'XX000', '', -2, 99, NULL, NOW());
 
 CREATE TABLE course_sections (
     id SERIAL PRIMARY KEY,
@@ -152,12 +149,12 @@ CREATE TABLE course_sections (
 );
 
 INSERT INTO course_sections (id, course_id, semester_id, faculty_id, section_code, schedule, room_id, max_students, enrolled_count, status, created_at) VALUES
-    (1, 1, 3, 1, 'A', 'Senin 08:00-10:00', 1, 40, 35, 'open', NOW()),
-    (2, 2, 3, 2, 'A', 'Selasa 10:00-12:00', 2, 30, 28, 'open', NOW()),
-    (3, 3, 3, 2, 'A', 'Rabu 13:00-15:00', 1, 40, 40, 'closed', NOW()),
-    (4, 4, 3, 3, 'A', 'Kamis 08:00-10:00', 3, 50, 45, 'open', NOW()),
-    (5, 1, 3, 1, 'B', 'Jumat 08:00-10:00', 1, 40, 0, 'open', NOW()),
-    (6, 6, 3, 99, 'A', 'Sabtu 08:00-10:00', 99, 25, 10, 'unknown_status', NOW());
+    (1, 1, 1, 1, 'A', 'Senin 08:00-09:30', 1, 40, 35, 'open', NOW()),
+    (2, 1, 1, 2, 'B', 'Senin 10:00-11:30', 2, 40, 32, 'open', NOW()),
+    (3, 2, 1, 1, 'A', 'Selasa 08:00-09:30', 1, 40, 28, 'open', NOW()),
+    (4, 3, 1, 3, 'A', 'Rabu 13:00-14:30', 4, 40, 30, 'open', NOW()),
+    (5, 4, 1, 4, 'A', 'Kamis 08:00-09:30', 3, 30, 25, 'full', NOW()),
+    (6, 1, 3, 99, 'C', 'Jumat 08:00-09:30', 99, 40, 0, 'unknown_status', NOW());
 
 CREATE TABLE prerequisites (
     id SERIAL PRIMARY KEY,
@@ -169,11 +166,11 @@ CREATE TABLE prerequisites (
 );
 
 INSERT INTO prerequisites (id, course_id, prerequisite_course_id, is_mandatory, min_grade, created_at) VALUES
-    (1, 2, 1, TRUE, 'C', NOW()),
-    (2, 3, 2, TRUE, 'C', NOW()),
-    (3, 6, 3, TRUE, 'B', NOW()),
-    (4, 5, 4, TRUE, 'D', NOW()),
-    (5, 3, 99, TRUE, 'D', NOW());
+    (1, 1, NULL, TRUE, 'D', NOW()),
+    (2, 2, 1, TRUE, 'C', NOW()),
+    (3, 3, 1, TRUE, 'C', NOW()),
+    (4, 5, 4, FALSE, 'D', NOW()),
+    (5, 7, 99, TRUE, 'D', NOW());
 
 CREATE TABLE enrollments (
     id SERIAL PRIMARY KEY,
@@ -189,14 +186,14 @@ CREATE TABLE enrollments (
 );
 
 INSERT INTO enrollments (id, studentId, sectionId, enrollmentDate, gradeValue, gradeLetter, status, notes, createdAt, updatedAt) VALUES
-    (1, 1, 1, '2024-08-15', 3.75, 'A-', 'completed', 'Lulus dengan baik', NOW(), NOW()),
-    (2, 1, 2, '2024-08-15', 3.50, 'B+', 'completed', NULL, NOW(), NOW()),
-    (3, 2, 1, '2024-08-16', 3.00, 'B', 'completed', NULL, NOW(), NOW()),
-    (4, 2, 3, '2024-08-16', NULL, NULL, 'enrolled', 'Sedang berlangsung', NOW(), NULL),
-    (5, 3, 4, '2024-08-17', 2.50, 'C+', 'completed', NULL, NOW(), NOW()),
-    (6, 99, 1, '2024-08-18', NULL, NULL, 'enrolled', NULL, NOW(), NULL),
-    (7, 4, 99, '2024-08-18', NULL, NULL, 'unknown_status', NULL, NOW(), NULL),
-    (8, 5, 1, '2024-08-19', -1.00, 'F', 'completed', 'Nilai negatif error', NOW(), NOW());
+    (1, 1, 1, '2024-08-14', 4.00, 'A', 'completed', NULL, NOW(), NOW()),
+    (2, 1, 3, '2024-08-14', 3.50, 'B+', 'completed', NULL, NOW(), NOW()),
+    (3, 2, 1, '2024-08-14', 3.00, 'B', 'completed', NULL, NOW(), NOW()),
+    (4, 2, 4, '2024-08-14', 2.75, 'B-', 'completed', NULL, NOW(), NOW()),
+    (5, 3, 2, '2024-08-14', NULL, NULL, 'enrolled', NULL, NOW(), NULL),
+    (6, 99, 1, '2024-08-14', NULL, NULL, 'enrolled', NULL, NOW(), NULL),
+    (7, 5, 99, '2024-08-14', NULL, NULL, 'unknown_status', NULL, NOW(), NULL),
+    (8, 4, 5, '2024-08-14', -1.00, 'F', 'enrolled', NULL, NOW(), NULL);
 
 CREATE TABLE thesis_advisors (
     id SERIAL PRIMARY KEY,
@@ -210,12 +207,13 @@ CREATE TABLE thesis_advisors (
 );
 
 INSERT INTO thesis_advisors (id, studentId, facultyId, advisorRole, assignedDate, isActive, notes, createdAt) VALUES
-    (1, 1, 1, 'utama', '2024-01-10', TRUE, 'Topik: Machine Learning', NOW()),
-    (2, 1, 2, 'pendamping', '2024-01-10', TRUE, NULL, NOW()),
-    (3, 2, 3, 'utama', '2024-02-15', TRUE, 'Topik: Sistem Informasi', NOW()),
-    (4, 99, 1, 'utama', '2024-03-01', TRUE, NULL, NOW()),
-    (5, 3, 99, 'utama', '2024-04-01', TRUE, NULL, NOW());
+    (1, 1, 1, 'utama', '2024-09-01', TRUE, NULL, NOW()),
+    (2, 2, 1, 'pendamping', '2024-09-01', TRUE, NULL, NOW()),
+    (3, 3, 2, 'utama', '2024-09-15', TRUE, NULL, NOW()),
+    (4, 99, 1, 'utama', '2024-10-01', FALSE, NULL, NOW()),
+    (5, 4, 99, 'pendamping', '2024-10-15', TRUE, NULL, NOW());
 """
+
 
 UNIVERSITY_GROUND_TRUTH = {
     "schema_name": "university",
@@ -232,9 +230,9 @@ UNIVERSITY_GROUND_TRUTH = {
         {"type": "missing_index", "table": "course_sections", "column": "faculty_id"},
         {"type": "missing_index", "table": "course_sections", "column": "room_id"},
         {"type": "missing_index", "table": "course_sections", "column": "semester_id"},
+        {"type": "dirty_data", "table": "courses", "column": "name"},
         {"type": "dirty_data", "table": "courses", "column": "credits"},
         {"type": "dirty_data", "table": "courses", "column": "department_id"},
-        {"type": "dirty_data", "table": "courses", "column": "title"},
         {"type": "missing_foreign_key", "table": "courses", "column": "department_id"},
         {"type": "missing_index", "table": "courses", "column": "department_id"},
         {"type": "missing_unique", "table": "courses", "column": "course_code"},
@@ -258,13 +256,19 @@ UNIVERSITY_GROUND_TRUTH = {
         {"type": "missing_index", "table": "faculty", "column": "department_id"},
         {"type": "missing_unique", "table": "faculty", "column": "nip"},
         {"type": "missing_foreign_key", "table": "prerequisites", "column": "course_id"},
+        {"type": "missing_foreign_key", "table": "prerequisites", "column": "prerequisite_course_id"},
         {"type": "missing_index", "table": "prerequisites", "column": "course_id"},
+        {"type": "missing_index", "table": "prerequisites", "column": "prerequisite_course_id"},
+        {"type": "dirty_data", "table": "prerequisites", "column": "prerequisite_course_id"},
         {"type": "dirty_data", "table": "programs", "column": "department_id"},
         {"type": "missing_foreign_key", "table": "programs", "column": "department_id"},
         {"type": "missing_index", "table": "programs", "column": "department_id"},
         {"type": "missing_unique", "table": "programs", "column": "program_code"},
         {"type": "missing_unique", "table": "semesters", "column": "semester_code"},
-        {"type": "dirty_data", "table": "students", "column": "email"},
+        {"type": "dirty_data", "table": "students", "column": "email",
+         "reason": "duplicate email ahmad@university.ac.id"},
+        {"type": "dirty_data", "table": "students", "column": "email",
+         "reason": "empty string email for student 6"},
         {"type": "dirty_data", "table": "students", "column": "gpa"},
         {"type": "dirty_data", "table": "students", "column": "program_id"},
         {"type": "dirty_data", "table": "students", "column": "status"},
@@ -290,5 +294,5 @@ UNIVERSITY_GROUND_TRUTH = {
         {"type": "dirty_data", "table": "students", "column": "email"},
         {"type": "dirty_data", "table": "enrollments", "column": "studentId"},
     ],
-    "max_false_positives": 5
+    "max_false_positives": 2
 }

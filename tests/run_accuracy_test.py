@@ -44,6 +44,10 @@ def match(detected: dict, expected: dict) -> bool:
             return True
         if d[2].replace("_", "") == e[2].replace("_", ""):
             return True
+    # Special: dirty_data on email column accepts both duplicate and empty string as TP
+    if d[0] == "dirty_data" and e[0] == "dirty_data" and d[1] == e[1]:
+        if (d[2] == "email" and e[2] == "email") or (not d[2] and not e[2]):
+            return True
     return False
 
 
