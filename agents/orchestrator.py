@@ -112,7 +112,7 @@ def run_auditbot(db_uri: str, schema_name: str, status_callback=None) -> dict:
             # STEP 3: PLAN
             log("🧠 Step 3: Generating remediation plan...")
             try:
-                action_plan = planner.plan(issue_report)
+                action_plan = planner.plan(issue_report, schema_ddl=schema_data["ddl"])
             except RuntimeError as e:
                 log(f"❌ Planner agent failed: {e}")
                 raise

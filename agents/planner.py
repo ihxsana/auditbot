@@ -47,11 +47,11 @@ SPECIFIC PATTERNS:
    - RIGHT: `UPDATE products SET category_id = (SELECT MIN(id) FROM categories) WHERE category_id = 99;`
    - This preserves NOT NULL integrity and keeps the data meaningful.
 
-3. DATA TYPE -> NUMERIC: Prepend UPDATE to fix non-numeric data.
-   Example: `UPDATE <table> SET <col> = '0' WHERE <col> !~ '^-?[0-9]+(\\.[0-9]+)?$'; ALTER TABLE <table> ALTER COLUMN <col> TYPE DECIMAL(15,2) USING <col>::numeric;`
+3. DATA TYPE -> NUMERIC: Prepend UPDATE to fix non-numeric data, and drop the existing DEFAULT string value before altering types if present, then re-apply a valid numeric default.
+   Example: `ALTER TABLE <table> ALTER COLUMN <col> DROP DEFAULT; UPDATE <table> SET <col> = '0' WHERE <col> !~ '^-?[0-9]+(\\.[0-9]+)?$'; ALTER TABLE <table> ALTER COLUMN <col> TYPE DECIMAL(15,2) USING <col>::numeric; ALTER TABLE <table> ALTER COLUMN <col> SET DEFAULT 0.00;`
 
-3. DATA TYPE -> BOOLEAN: Prepend UPDATE to fix invalid booleans.
-   Example: `UPDATE <table> SET <col> = 'false' WHERE <col> NOT IN ('true', 'false', '1', '0', 'yes', 'no'); ALTER TABLE <table> ALTER COLUMN <col> TYPE BOOLEAN USING (<col>::boolean);`
+3. DATA TYPE -> BOOLEAN: Prepend UPDATE to fix invalid booleans, and ALWAYS drop the existing DEFAULT string value before altering types to prevent PG DatatypeMismatch error, then re-apply a valid boolean default.
+   Example: `ALTER TABLE <table> ALTER COLUMN <col> DROP DEFAULT; UPDATE <table> SET <col> = 'false' WHERE <col> NOT IN ('true', 'false', '1', '0', 'yes', 'no'); ALTER TABLE <table> ALTER COLUMN <col> TYPE BOOLEAN USING (<col>::boolean); ALTER TABLE <table> ALTER COLUMN <col> SET DEFAULT false;`
 
 4. MISSING NOT NULL: Clean NULLs before applying.
    - For FK/ID columns: `DELETE FROM <table> WHERE <col> IS NULL; ALTER TABLE <table> ALTER COLUMN <col> SET NOT NULL;`
@@ -88,7 +88,54 @@ Return ONLY the JSON:"""
 
 
 class OptimizationPlannerAgent:
-    def plan(self, issue_report: dict, max_retries: int = 3) -> dict:
+    def get_column_type(self, ddl: str, table: str, column: str) -> str:
+        if not ddl or not table or not column:
+            return "unknown"
+        import re
+        # Strip comments
+        ddl_clean = re.sub(r'--.*$', '', ddl, flags=re.MULTILINE)
+        table_sections = re.split(r'(?=CREATE\s+TABLE\s)', ddl_clean, flags=re.IGNORECASE)
+        for section in table_sections:
+            table_header = re.match(
+                r'CREATE\s+TABLE\s+(?:\w+\.)?(?:"?\w+"?)\s*\(',
+                section.strip(), re.IGNORECASE
+            )
+            if not table_header:
+                table_header = re.match(
+                    r'CREATE\s+TABLE\s+(?:\w+\.)?"?(\w+)"?\s*\(',
+                    section.strip(), re.IGNORECASE
+                )
+            if not table_header:
+                continue
+            
+            tname_match = re.search(r'CREATE\s+TABLE\s+(?:\w+\.)?"?(\w+)"?', section, re.IGNORECASE)
+            if not tname_match or tname_match.group(1).lower() != table.lower():
+                continue
+                
+            paren_start = section.find('(')
+            if paren_start == -1:
+                continue
+            depth = 0
+            paren_end = -1
+            for ci, ch in enumerate(section[paren_start:], start=paren_start):
+                if ch == '(': depth += 1
+                elif ch == ')':
+                    depth -= 1
+                    if depth == 0:
+                        paren_end = ci
+                        break
+            if paren_end == -1:
+                continue
+            col_body = section[paren_start+1:paren_end]
+            
+            for line in col_body.split(','):
+                line = line.strip()
+                m = re.match(r'^"?(\w+)"?\s+(\w+(\s*\([^)]+\))?)', line, re.IGNORECASE)
+                if m and m.group(1).lower() == column.lower():
+                    return m.group(2).lower()
+        return "unknown"
+
+    def plan(self, issue_report: dict, schema_ddl: str = None, max_retries: int = 3) -> dict:
         """
         Convert IssueReport → ActionPlan.
         Ensures full coverage: every issue gets at least one action.
@@ -213,6 +260,9 @@ class OptimizationPlannerAgent:
                         if "SET NOT NULL" in sql_upper and "IS NULL" not in sql_upper:
                             if column and table:
                                 # Determine sensible default based on column type/name
+                                col_type = self.get_column_type(schema_ddl, table, column).lower()
+                                is_int = "int" in col_type
+                                
                                 if any(kw in column.lower() for kw in ["id", "_id"]):
                                     cleanup = f"DELETE FROM public.{table} WHERE {column} IS NULL; "
                                 elif any(kw in column.lower() for kw in ["name", "title", "label"]):
@@ -220,13 +270,19 @@ class OptimizationPlannerAgent:
                                 elif any(kw in column.lower() for kw in ["email"]):
                                     cleanup = f"UPDATE public.{table} SET {column} = 'unknown_' || id || '@example.com' WHERE {column} IS NULL; "
                                 elif any(kw in column.lower() for kw in ["status"]):
-                                    cleanup = f"UPDATE public.{table} SET {column} = 'unknown' WHERE {column} IS NULL; "
+                                    if is_int:
+                                        cleanup = f"UPDATE public.{table} SET {column} = 0 WHERE {column} IS NULL; "
+                                    else:
+                                        cleanup = f"UPDATE public.{table} SET {column} = 'unknown' WHERE {column} IS NULL; "
                                 elif any(kw in column.lower() for kw in ["method", "payment_method"]):
                                     cleanup = f"UPDATE public.{table} SET {column} = 'unknown' WHERE {column} IS NULL; "
                                 elif any(kw in column.lower() for kw in ["quantity", "amount", "price", "balance", "stock"]):
                                     cleanup = f"UPDATE public.{table} SET {column} = 0 WHERE {column} IS NULL; "
                                 else:
-                                    cleanup = f"UPDATE public.{table} SET {column} = 'Unknown' WHERE {column} IS NULL; "
+                                    if is_int:
+                                        cleanup = f"UPDATE public.{table} SET {column} = 0 WHERE {column} IS NULL; "
+                                    else:
+                                        cleanup = f"UPDATE public.{table} SET {column} = 'Unknown' WHERE {column} IS NULL; "
                                 action["sql"] = cleanup + sql
                                 logger.info(f"Safety: Prepended NULL cleanup to {action['action_id']} for {table}.{column}")
 
@@ -277,10 +333,19 @@ class OptimizationPlannerAgent:
                                 )
                                 if numeric_check and "UPDATE" not in sql_upper and "DELETE" not in sql_upper:
                                     op = numeric_check.group(1)
-                                    if op == ">":
-                                        cleanup = f"UPDATE public.{table} SET {column} = 1 WHERE {column} <= 0 OR {column} IS NULL; "
+                                    col_type = self.get_column_type(schema_ddl, table, column).lower()
+                                    is_varchar = any(kw in col_type for kw in ["varchar", "varying", "char", "text"])
+                                    
+                                    if is_varchar:
+                                        if op == ">":
+                                            cleanup = f"UPDATE public.{table} SET {column} = '1' WHERE {column} IS NULL OR {column} !~ '^-?[0-9]+(\\.[0-9]+)?$' OR ({column}::numeric) <= 0; "
+                                        else:
+                                            cleanup = f"UPDATE public.{table} SET {column} = '0' WHERE {column} IS NULL OR {column} !~ '^-?[0-9]+(\\.[0-9]+)?$' OR ({column}::numeric) < 0; "
                                     else:
-                                        cleanup = f"UPDATE public.{table} SET {column} = 0 WHERE {column} < 0 OR {column} IS NULL; "
+                                        if op == ">":
+                                            cleanup = f"UPDATE public.{table} SET {column} = 1 WHERE {column} <= 0 OR {column} IS NULL; "
+                                        else:
+                                            cleanup = f"UPDATE public.{table} SET {column} = 0 WHERE {column} < 0 OR {column} IS NULL; "
                                     action["sql"] = cleanup + sql
                                     logger.info(f"Safety: Prepended numeric cleanup to {action['action_id']} for {table}.{column}")
 
