@@ -4,7 +4,7 @@ setup(
     name="auditbot",
     version="1.0.0",
     description="DB-Doctor: Autonomous Self-Healing Relational Database Schema Agent",
-    author="Muhammad Ihsan Abdullah, Nur Ramadhani Arifianto, Anung Anandhita Cahyadi, Adam Mutaqien Hartopo, Alfadhil Saktia Tiswa",
+    author="Muhammad Ihsan Abdullah, Nur Ramadhani Arifianto, Anung Anandhita Achmadi, Adam Mutaqien Hartopo, Alfadhil Saktia Tiswa",
     packages=find_packages(),
     python_requires=">=3.10",
     install_requires=[

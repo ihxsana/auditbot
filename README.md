@@ -217,15 +217,15 @@ AuditBot dirancang tetap mudah diakses untuk demo publik (tanpa login wajib bila
 
 Program Komputer ini dikembangkan oleh Tim Mahasiswa **Program Studi S1 Sistem Informasi, Fakultas Teknik, Universitas Negeri Surabaya (UNESA)**:
 
-1. **Muhammad Ihsan Abdullah** (NIM: 23051214011) — *Ketua Tim / Arsitek Multi-Agen*
-2. **Nur Ramadhani Arifianto** (NIM: 23051214029) — *Backend & Database Connector*
-3. **Anung Anandhita Cahyadi** (NIM: 23051214033) — *Rule Engine & Anti-Hallucination*
-4. **Adam Mutaqien Hartopo** (NIM: 23051214017) — *Frontend & UI/UX Streamlit*
-5. **Alfadhil Saktia Tiswa** (NIM: 23051214007) — *Transactional Simulation & QA*
+1. **Muhammad Ihsan Abdullah** (NIM: 23051214011) — *Project Lead & Core Architect*
+2. **Nur Ramadhani Arifianto** (NIM: 23051214140) — *QA & Tester*
+3. **Anung Anandhita Achmadi** (NIM: 23051214116) — *Rule Engine & Anti-Hallucination*
+4. **Adam Mutaqien Hartopo** (NIM: 23051214117) — *Backend & Database Engineer*
+5. **Alfadhil Saktia Tiswa** (NIM: 23051214115) — *Frontend & UI/UX Developer*
 
 **Dosen Pembimbing:**
 * Cendra Devayana Putra, S.Kom., M.IM., Ph.D.
-* Prof. Dr. H. Muhammad Turhan Yani, M.A.
+* Erik Rahman, S.Kom., M.M.S.I.
 
 ---
 
