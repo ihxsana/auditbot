@@ -512,6 +512,15 @@ class SchemaAnalystAgent:
         Calls the modular sub-package rules to perform checks.
         """
         issues = result.get("issues", [])
+
+        # Normalise identifiers. Batched LLM calls restart numbering at issue_001, so
+        # merging several batch results produces duplicate ids (observed: 34 rows,
+        # 14 unique ids). Everything downstream trusts ids to be unique — the planner
+        # maps actions through ``resolves``, the repository stores them, and the report
+        # displays them — so renumber before anything else touches them.
+        for position, issue in enumerate(issues, start=1):
+            issue["id"] = f"issue_{position:03d}"
+
         existing_keys = set()
         existing_col_types = set()
 
