@@ -5,25 +5,25 @@ SQLite juga support tapi tanpa connect_args khusus.
 """
 
 import logging
-import re
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
+from auditbot.utils.security import redact_uri_secrets, validate_db_uri
 
 logger = logging.getLogger("auditbot.db.connector")
 
-
-def _redact_uri_secrets(text_val: str) -> str:
-    """Mask database credentials in exception/log strings."""
-    return re.sub(r'(://[^:@/\s]+:)[^@/\s]+(@)', r'\1***\2', str(text_val))
+# Backward-compatible alias
+_redact_uri_secrets = redact_uri_secrets
 
 
 def get_engine(uri: str) -> Engine:
     """
-    Buat engine. Test koneksi. Return engine.
+    Validate URI against host allowlist, create engine, test connection, and return it.
     Raise ConnectionError dengan pesan jelas jika gagal.
     """
-    if not uri or not uri.strip():
-        raise ConnectionError("Database URI is empty! Please provide a valid URI.")
+    ok, err_msg = validate_db_uri(uri)
+    if not ok:
+        logger.warning(f"Database connection rejected: {err_msg}")
+        raise ConnectionError(err_msg)
 
     logger.info(f"Connecting to database (dialect: {uri.split(':')[0] if ':' in uri else 'unknown'})...")
 

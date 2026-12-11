@@ -11,6 +11,26 @@ import re
 import time
 from auditbot.utils.llm_client import call_llm
 from auditbot.utils.parser import safe_parse_json, validate_action_plan
+from agents.rules.parser import (
+    find_table_body,
+    get_column_type as _parser_get_column_type,
+    get_table_pk as _parser_get_table_pk,
+    split_top_level_commas,
+)
+from agents.rules.sql_dialect import (
+    cast_numeric,
+    concat_expr,
+    dedup_delete_rows,
+    dedup_unique_text,
+    non_numeric_condition,
+    normalize_dialect,
+    pk_lookup_expr,
+    qualify,
+    quote_ident,
+    row_token_expr,
+    schema_prefix_str,
+    supports_if_not_exists_index,
+)
 
 logger = logging.getLogger("auditbot.agents.planner")
 
@@ -50,7 +70,7 @@ SPECIFIC PATTERNS:
 
 2. ORPHANED FK DATA FIX (dirty_data): When fixing orphaned FK references (e.g., category_id = 99 where 99 doesn't exist), UPDATE to a VALID existing ID, not NULL.
    - WRONG: `UPDATE products SET category_id = NULL WHERE category_id = 99;`
-   - RIGHT: `UPDATE products SET category_id = (SELECT MIN(id) FROM categories) WHERE category_id = 99;`
+   - RIGHT: `UPDATE products SET category_id = (SELECT <pk_col> FROM categories LIMIT 1) WHERE category_id = 99;`
    - This preserves NOT NULL integrity and keeps the data meaningful.
 
 3. DATA TYPE -> NUMERIC: Prepend UPDATE to fix non-numeric data, and drop the existing DEFAULT string value before altering types if present, then re-apply a valid numeric default.
@@ -65,8 +85,8 @@ SPECIFIC PATTERNS:
 
 5. MISSING UNIQUE: When preparing data for UNIQUE, ensure filled-in values are UNIQUE per row.
    - WRONG: `UPDATE t SET email = 'unknown@example.com' WHERE email IS NULL` (creates duplicates!)
-   - RIGHT: `UPDATE t SET email = 'unknown_' || id || '@example.com' WHERE email IS NULL` (unique per row)
-   - Also clean up existing duplicates BEFORE adding UNIQUE. Example: `UPDATE <table> SET <col> = <col> || '_dup_' || id WHERE id NOT IN (SELECT MIN(id) FROM <table> GROUP BY <col>);`
+   - RIGHT: `UPDATE t SET email = 'unknown_' || <pk_col> || '@example.com' WHERE email IS NULL` (unique per row)
+   - Also clean up existing duplicates BEFORE adding UNIQUE using dialect-safe deduplication (no hardcoded `id` assumption).
 
 6. DUPLICATE INDEX: Remove the duplicate index.
    Example: `DROP INDEX IF EXISTS <duplicate_index_name>;`
@@ -96,96 +116,16 @@ Return ONLY the JSON:"""
 class OptimizationPlannerAgent:
     @staticmethod
     def _split_top_level_commas(body: str) -> list[str]:
-        """Split a CREATE TABLE body on commas outside parentheses and quotes."""
-        parts: list[str] = []
-        cur: list[str] = []
-        depth = 0
-        in_sq = False
-        in_dq = False
-        for ch in body:
-            if ch == "'" and not in_dq:
-                in_sq = not in_sq
-            elif ch == '"' and not in_sq:
-                in_dq = not in_dq
-            elif not in_sq and not in_dq:
-                if ch == '(':
-                    depth += 1
-                elif ch == ')' and depth > 0:
-                    depth -= 1
-                elif ch == ',' and depth == 0:
-                    parts.append("".join(cur).strip())
-                    cur = []
-                    continue
-            cur.append(ch)
-        if cur:
-            tail = "".join(cur).strip()
-            if tail:
-                parts.append(tail)
-        return parts
+        return split_top_level_commas(body)
 
     def _find_table_body(self, ddl: str, table: str) -> str | None:
-        """Locate the top-level parenthesized body for ``table`` in ``ddl``."""
-        if not ddl or not table:
-            return None
-        ddl_clean = re.sub(r'--.*$', '', ddl, flags=re.MULTILINE)
-        table_sections = re.split(
-            r'(?=CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?)',
-            ddl_clean,
-            flags=re.IGNORECASE,
-        )
-        for section in table_sections:
-            table_header = re.match(
-                r'CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"?\w+"?\.)?"?(\w+)"?\s*\(',
-                section.strip(),
-                re.IGNORECASE,
-            )
-            if not table_header or table_header.group(1).lower() != table.lower():
-                continue
-            paren_start = section.find('(')
-            if paren_start == -1:
-                continue
-            depth = 0
-            paren_end = -1
-            for ci, ch in enumerate(section[paren_start:], start=paren_start):
-                if ch == '(':
-                    depth += 1
-                elif ch == ')':
-                    depth -= 1
-                    if depth == 0:
-                        paren_end = ci
-                        break
-            if paren_end != -1:
-                return section[paren_start + 1:paren_end]
-        return None
+        return find_table_body(ddl, table)
 
     def get_column_type(self, ddl: str, table: str, column: str) -> str:
-        col_body = self._find_table_body(ddl, table)
-        if not col_body or not column:
-            return "unknown"
-        for line in self._split_top_level_commas(col_body):
-            m = re.match(r'^"?(\w+)"?\s+(\w+(?:\s*\([^)]+\))?)', line, re.IGNORECASE)
-            if m and m.group(1).lower() == column.lower():
-                return m.group(2).lower()
-        return "unknown"
+        return _parser_get_column_type(ddl, table, column)
 
     def get_table_pk(self, ddl: str, table: str) -> str | None:
-        """Return the primary key column name for ``table`` if defined, else None."""
-        col_body = self._find_table_body(ddl, table)
-        if not col_body:
-            return None
-        for line in self._split_top_level_commas(col_body):
-            pk_tbl = re.match(
-                r'^(?:CONSTRAINT\s+"?\w+"?\s+)?PRIMARY\s+KEY\s*\(\s*"?(\w+)"?',
-                line,
-                re.IGNORECASE,
-            )
-            if pk_tbl:
-                return pk_tbl.group(1)
-            if re.search(r'\bPRIMARY\s+KEY\b', line, re.IGNORECASE):
-                col_m = re.match(r'^"?(\w+)"?\s+', line)
-                if col_m and col_m.group(1).upper() not in {"PRIMARY", "CONSTRAINT"}:
-                    return col_m.group(1)
-        return None
+        return _parser_get_table_pk(ddl, table)
 
     @staticmethod
     def _ensure_quoted(sql_str: str, name: str) -> str:
@@ -200,31 +140,23 @@ class OptimizationPlannerAgent:
 
     @staticmethod
     def _q_ident(ident: str, dialect: str = "postgresql") -> str:
-        if not ident:
-            return ""
-        ident = str(ident).strip()
-        if dialect in ("mysql", "mariadb"):
-            if ident.startswith("`") and ident.endswith("`"):
-                return ident
-            return f"`{ident.strip('\"')}`"
-        if ident.startswith('"') and ident.endswith('"'):
-            return ident
-        return f'"{ident}"'
+        return quote_ident(ident, dialect)
 
     def _sanitize_placeholder_sql(
         self,
         sql: str,
         table: str,
         column: str,
-        schema_prefix: str,
+        schema_name: str | None,
         schema_ddl: str | None = None,
         dialect: str = "postgresql",
     ) -> str:
         """Replace non-executable rule placeholders (<default>, <valid_id>, etc.) with valid SQL."""
         if not sql or "<" not in sql:
             return sql
-        q_table = f"{schema_prefix}{self._q_ident(table, dialect)}" if table else ""
-        q_col = self._q_ident(column, dialect) if column else ""
+        d = normalize_dialect(dialect)
+        q_table = qualify(table, schema_name, d) if table else ""
+        q_col = quote_ident(column, d) if column else ""
 
         if "<default>" in sql:
             col_type = self.get_column_type(schema_ddl, table, column).lower()
@@ -248,17 +180,17 @@ class OptimizationPlannerAgent:
             else:
                 parent_tbl = parent_base + "s"
             ref_pk = self.get_table_pk(schema_ddl, parent_tbl) or "id"
-            q_ref_tbl = f"{schema_prefix}{self._q_ident(parent_tbl, dialect)}"
-            q_ref_pk = self._q_ident(ref_pk, dialect)
-            sql = sql.replace("<valid_id>", f"(SELECT {q_ref_pk} FROM {q_ref_tbl} LIMIT 1)")
+            sql = sql.replace("<valid_id>", pk_lookup_expr(parent_tbl, ref_pk, schema_name, d))
 
         if "<unique>" in sql and table and column:
-            if dialect in ("mysql", "mariadb"):
-                sql = sql.replace("<unique>", f"CONCAT(COALESCE({q_col}, 'item'), '_dup_', UUID())")
-            else:
-                sql = sql.replace("<unique>", f"COALESCE({q_col}, 'item') || '_dup_' || ctid::text")
+            pk_col = self.get_table_pk(schema_ddl, table)
+            tok = row_token_expr(pk_col, d)
+            sql = sql.replace("<unique>", concat_expr([f"COALESCE({q_col}, 'item')", "'_dup_'", tok], d))
 
         if "<row_id>" in sql:
+            pk_col = self.get_table_pk(schema_ddl, table) or "id"
+            q_pk = quote_ident(pk_col, d)
+            sql = re.sub(rf'\s+WHERE\s+["`]?{re.escape(pk_col)}["`]?\s*=\s*<row_id>', f" WHERE ({q_col} IS NULL OR {q_col} = '')", sql, flags=re.IGNORECASE)
             sql = re.sub(r'\s+WHERE\s+"?id"?\s*=\s*<row_id>', f" WHERE ({q_col} IS NULL OR {q_col} = '')", sql, flags=re.IGNORECASE)
             sql = sql.replace("<row_id>", "1")
 
@@ -443,10 +375,10 @@ class OptimizationPlannerAgent:
         missing_ids = all_issue_ids - covered_ids
         if missing_ids:
             logger.info(
-                f"Generating fallback actions for {len(missing_ids)} uncovered issues: {missing_ids}"
+                f"Generating fallback actions for {len(missing_ids)} uncovered issues: {sorted(missing_ids)}"
             )
             next_idx = len(result["actions"]) + 1
-            for mid in missing_ids:
+            for mid in sorted(missing_ids):
                 issue_data = issue_lookup.get(mid, {})
                 fb = self._fallback_action(next_idx, issue_data)
                 result["actions"].append(fb)
@@ -467,36 +399,37 @@ class OptimizationPlannerAgent:
             "duplicate_index": 10,
         }
 
-        def get_phase(action):
+        def get_phase(item):
+            idx, action = item
             resolved_id = action.get("resolves", "")
             issue_data = issue_lookup.get(resolved_id, {})
             issue_type = issue_data.get("type", "")
-            return PHASE_ORDER.get(issue_type, 99)
+            return (PHASE_ORDER.get(issue_type, 99), resolved_id, idx)
 
-        result["actions"].sort(key=get_phase)
+        result["actions"] = [a for _, a in sorted(enumerate(result["actions"]), key=get_phase)]
 
         for i, action in enumerate(result["actions"]):
             action["action_id"] = f"action_{i+1:03d}"
 
         # ── SQL SAFETY ENFORCEMENT ──
-        dialect_low = (dialect or "postgresql").lower()
-        active_schema = (schema_name or os.getenv("DATABASE_SCHEMA", "public") or "public").strip()
-        if dialect_low == "sqlite":
-            schema_prefix = ""
-        elif dialect_low in ("mysql", "mariadb"):
-            schema_prefix = f"`{active_schema}`." if (active_schema and active_schema != "public") else ""
-        else:
-            schema_prefix = f'"{active_schema}".' if (active_schema and active_schema != "public") else 'public.'
+        dialect_low = normalize_dialect(dialect)
+        active_schema = (schema_name if schema_name is not None else os.getenv("DATABASE_SCHEMA", "public")).strip()
+        qual_schema = active_schema or None
+        if dialect_low == "postgresql" and active_schema == "public":
+            qual_schema = "public"
+        elif dialect_low == "mysql" and active_schema.lower() == "public":
+            qual_schema = None
+        schema_prefix = schema_prefix_str(qual_schema, dialect_low)
 
         for action in result["actions"]:
             sql = action.get("sql", "") or ""
 
             if dialect_low == "sqlite":
                 sql = re.sub(r'\bpublic\.', '', sql, flags=re.IGNORECASE)
-            elif dialect_low in ("mysql", "mariadb"):
+            elif dialect_low == "mysql":
                 sql = re.sub(r'\bpublic\.', schema_prefix, sql, flags=re.IGNORECASE)
-            elif active_schema and active_schema != "public":
-                sql = sql.replace("public.", f'"{active_schema}".')
+            elif qual_schema and qual_schema != "public":
+                sql = sql.replace("public.", schema_prefix)
 
             resolved_id = action.get("resolves", "")
             issue_data = issue_lookup.get(resolved_id, {})
@@ -504,11 +437,11 @@ class OptimizationPlannerAgent:
             column = issue_data.get("column", "") or ""
             issue_type = issue_data.get("type", "") or ""
 
-            sql = self._sanitize_placeholder_sql(sql, table, column, schema_prefix, schema_ddl, dialect_low)
+            sql = self._sanitize_placeholder_sql(sql, table, column, qual_schema, schema_ddl, dialect_low)
             sql_upper = sql.upper()
 
-            q_table = f'{schema_prefix}{self._q_ident(table, dialect_low)}'
-            q_col = self._q_ident(column, dialect_low)
+            q_table = qualify(table, qual_schema, dialect_low)
+            q_col = quote_ident(column, dialect_low)
 
             def _mentions(text: str, name: str) -> bool:
                 if not name:
@@ -527,25 +460,15 @@ class OptimizationPlannerAgent:
                     f"touch {table}.{column or '*'} (issue {resolved_id})"
                 )
 
-            # 0. DATA TYPE -> NUMERIC without dirty data cleanup → prepend regex cleanup
-            if issue_type == "data_type_mismatch" and any(k in sql_upper for k in ["NUMERIC", "DECIMAL"]):
-                if column and table and sql_touches_target and "!~" not in sql and "NOT REGEXP" not in sql_upper:
-                    if dialect_low in ("mysql", "mariadb"):
-                        cleanup_num = (
-                            f"UPDATE {q_table} SET {q_col} = '0' "
-                            f"WHERE {q_col} IS NULL OR {q_col} NOT REGEXP '^-?[0-9]+(\\\\.[0-9]+)?$'; "
-                        )
-                    elif dialect_low == "sqlite":
-                        cleanup_num = ""
-                    else:
-                        cleanup_num = (
-                            f"UPDATE {q_table} SET {q_col} = '0' "
-                            f"WHERE {q_col} IS NULL OR {q_col} !~ '^-?[0-9]+(\\.[0-9]+)?$'; "
-                        )
-                    if cleanup_num:
-                        sql = cleanup_num + sql
-                        sql_upper = sql.upper()
-                        logger.info(f"Safety: Prepended numeric string cleanup to {action['action_id']} for {table}.{column}")
+            # 0. DATA TYPE -> NUMERIC without dirty data cleanup → prepend generic cleanup
+            if issue_type == "data_type_mismatch" and any(k in sql_upper for k in ["NUMERIC", "DECIMAL", "REAL"]):
+                if column and table and sql_touches_target \
+                        and "!~" not in sql and "NOT REGEXP" not in sql_upper and "GLOB(" not in sql_upper:
+                    cond = non_numeric_condition(q_col, dialect_low)
+                    cleanup_num = f"UPDATE {q_table} SET {q_col} = '0' WHERE {cond}; "
+                    sql = cleanup_num + sql
+                    sql_upper = sql.upper()
+                    logger.info(f"Safety: Prepended numeric string cleanup to {action['action_id']} for {table}.{column}")
 
             # 0b. MISSING FOREIGN KEY without orphaned cleanup → prepend orphan cleanup
             if issue_type == "missing_foreign_key" and "ADD CONSTRAINT" in sql_upper and "FOREIGN KEY" in sql_upper:
@@ -559,18 +482,19 @@ class OptimizationPlannerAgent:
                     if ref_m:
                         ref_tbl = ref_m.group(1)
                         ref_col = ref_m.group(2) or self.get_table_pk(schema_ddl, ref_tbl) or "id"
-                        q_ref_tbl = f'{schema_prefix}{self._q_ident(ref_tbl, dialect_low)}'
-                        q_ref_col = self._q_ident(ref_col, dialect_low)
+                        q_ref_tbl = qualify(ref_tbl, qual_schema, dialect_low)
+                        q_ref_col = quote_ident(ref_col, dialect_low)
+                        lookup = pk_lookup_expr(ref_tbl, ref_col, qual_schema, dialect_low)
                         orphan_cleanup = (
-                            f"UPDATE {q_table} SET {q_col} = (SELECT {q_ref_col} FROM {q_ref_tbl} LIMIT 1) "
+                            f"UPDATE {q_table} SET {q_col} = {lookup} "
                             f"WHERE {q_col} IS NOT NULL AND {q_col} NOT IN (SELECT {q_ref_col} FROM {q_ref_tbl}); "
                         )
                         sql = orphan_cleanup + sql
                         sql_upper = sql.upper()
                         logger.info(f"Safety: Prepended orphaned FK cleanup to {action['action_id']} for {table}.{column}")
 
-            # 0c. Idempotent index creation (PostgreSQL / SQLite support IF NOT EXISTS).
-            if dialect_low not in ("mysql", "mariadb") \
+            # 0c. Idempotent index creation (PostgreSQL / SQLite support IF NOT EXISTS; MySQL does not).
+            if supports_if_not_exists_index(dialect_low) \
                     and re.match(r'^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\b', sql, re.IGNORECASE) \
                     and 'IF NOT EXISTS' not in sql.upper():
                 sql = re.sub(
@@ -582,7 +506,8 @@ class OptimizationPlannerAgent:
                 logger.info(f"Safety: Made index creation idempotent on {action['action_id']}")
 
             # 1. SET NOT NULL without cleanup → prepend UPDATE/DELETE
-            if "SET NOT NULL" in sql_upper and "IS NULL" not in sql_upper:
+            if ("SET NOT NULL" in sql_upper or ("MODIFY COLUMN" in sql_upper and "NOT NULL" in sql_upper)) \
+                    and "IS NULL" not in sql_upper:
                 if column and table and sql_touches_target:
                     col_type = self.get_column_type(schema_ddl, table, column).lower()
                     is_int = "int" in col_type
@@ -602,15 +527,9 @@ class OptimizationPlannerAgent:
                     elif any(kw in col_low for kw in ["name", "title", "label"]):
                         cleanup = f"UPDATE {q_table} SET {q_col} = 'Unknown' WHERE {q_col} IS NULL; "
                     elif "email" in col_low:
-                        if dialect_low in ("mysql", "mariadb"):
-                            id_expr = self._q_ident(pk_col, dialect_low) if pk_col else "UUID()"
-                            cleanup = f"UPDATE {q_table} SET {q_col} = CONCAT('unknown_', {id_expr}, '@example.com') WHERE {q_col} IS NULL; "
-                        elif dialect_low == "sqlite":
-                            id_expr = self._q_ident(pk_col, dialect_low) if pk_col else "rowid"
-                            cleanup = f"UPDATE {q_table} SET {q_col} = 'unknown_' || CAST({id_expr} AS TEXT) || '@example.com' WHERE {q_col} IS NULL; "
-                        else:
-                            id_expr = f"CAST({self._q_ident(pk_col, dialect_low)} AS TEXT)" if pk_col else "ctid::text"
-                            cleanup = f"UPDATE {q_table} SET {q_col} = 'unknown_' || {id_expr} || '@example.com' WHERE {q_col} IS NULL; "
+                        tok = row_token_expr(pk_col, dialect_low)
+                        email_expr = concat_expr(["'unknown_'", tok, "'@example.com'"], dialect_low)
+                        cleanup = f"UPDATE {q_table} SET {q_col} = {email_expr} WHERE {q_col} IS NULL; "
                     elif "status" in col_low:
                         if is_int:
                             cleanup = f"UPDATE {q_table} SET {q_col} = 0 WHERE {q_col} IS NULL; "
@@ -642,8 +561,8 @@ class OptimizationPlannerAgent:
                 )
                 if check_target:
                     chk_table, chk_col = check_target.group(1), check_target.group(2)
-                    q_chk_table = f'{schema_prefix}{self._q_ident(chk_table, dialect_low)}'
-                    q_chk_col = self._q_ident(chk_col, dialect_low)
+                    q_chk_table = qualify(chk_table, qual_schema, dialect_low)
+                    q_chk_col = quote_ident(chk_col, dialect_low)
                     cleanup = (
                         f"UPDATE {q_chk_table} SET {q_chk_col} = 0 "
                         f"WHERE {q_chk_col} < 0 OR {q_chk_col} IS NULL; "
@@ -676,34 +595,31 @@ class OptimizationPlannerAgent:
                                 f"Safety: Wrapped NULLIF with COALESCE on {action['action_id']} for {table}.{column}"
                             )
 
-            # 2. ADD UNIQUE without dedup → prepend dedup (supports non-id PKs & UUIDs)
-            if "UNIQUE" in sql_upper and "ADD" in sql_upper and "|| id ||" not in sql \
-                    and "_dup_" not in sql and "ROW_NUMBER" not in sql_upper:
-                if column and table and sql_touches_target and "IS NULL" not in sql_upper:
-                    if dialect_low == "postgresql":
-                        dedup = (
-                            f"WITH _dups AS ("
-                            f"SELECT ctid, ROW_NUMBER() OVER (PARTITION BY {q_col} ORDER BY ctid) AS _rn "
-                            f"FROM {q_table} WHERE {q_col} IS NOT NULL"
-                            f") UPDATE {q_table} AS _t SET {q_col} = _t.{q_col} || '_dup_' || _dups._rn "
-                            f"FROM _dups WHERE _t.ctid = _dups.ctid AND _dups._rn > 1; "
+            # 2. ADD UNIQUE without dedup → prepend dialect-aware dedup (no hardcoded id PK assumption!)
+            if "UNIQUE" in sql_upper and "ADD" in sql_upper and "_dup_" not in sql \
+                    and "ROW_NUMBER" not in sql_upper and "GROUP BY" not in sql_upper:
+                if table and (not column or sql_touches_target) and "IS NULL" not in sql_upper:
+                    pk_col = self.get_table_pk(schema_ddl, table)
+                    if column:
+                        col_type = self.get_column_type(schema_ddl, table, column).lower()
+                        is_non_text = any(
+                            t in col_type for t in ("int", "numeric", "decimal", "real", "double", "float", "uuid", "date", "time", "bool")
                         )
-                    else:
-                        pk_col = self.get_table_pk(schema_ddl, table) or "id"
-                        q_pk = self._q_ident(pk_col, dialect_low)
-                        if dialect_low in ("mysql", "mariadb"):
-                            dedup = (
-                                f"UPDATE {q_table} SET {q_col} = CONCAT({q_col}, '_dup_', {q_pk}) "
-                                f"WHERE {q_pk} NOT IN (SELECT _min_pk FROM (SELECT MIN({q_pk}) AS _min_pk FROM {q_table} GROUP BY {q_col}) AS _keep); "
-                            )
+                        if is_non_text:
+                            dedup = dedup_delete_rows(table, [column], qual_schema, dialect_low, pk_col=pk_col) + " "
                         else:
-                            dedup = (
-                                f"UPDATE {q_table} SET {q_col} = {q_col} || '_dup_' || {q_pk} "
-                                f"WHERE {q_pk} NOT IN (SELECT MIN({q_pk}) FROM {q_table} GROUP BY {q_col}); "
-                            )
-                    sql = dedup + sql
-                    sql_upper = sql.upper()
-                    logger.info(f"Safety: Prepended dedup to {action['action_id']} for {table}.{column}")
+                            dedup = dedup_unique_text(table, column, qual_schema, dialect_low, pk_col=pk_col) + " "
+                    else:
+                        uq_m = re.search(r'UNIQUE\s*\(([^)]+)\)', sql, re.IGNORECASE)
+                        uq_cols = [c.strip().strip('"').strip('`') for c in uq_m.group(1).split(',')] if uq_m else []
+                        dedup = (
+                            dedup_delete_rows(table, uq_cols, qual_schema, dialect_low, pk_col=pk_col) + " "
+                            if uq_cols else ""
+                        )
+                    if dedup:
+                        sql = dedup + sql
+                        sql_upper = sql.upper()
+                        logger.info(f"Safety: Prepended dedup to {action['action_id']} for {table}.{column or '*'}")
 
             # 3. Orphaned FK fix: replace SET NULL with SET to valid existing PK
             col_low = column.lower()
@@ -722,11 +638,8 @@ class OptimizationPlannerAgent:
                     else:
                         parent_table = parent_guess + "s"
                     ref_pk = self.get_table_pk(schema_ddl, parent_table) or "id"
-                    q_ref_pk = self._q_ident(ref_pk, dialect_low)
-                    new_sql = null_fix_pattern.sub(
-                        f"SET {q_col} = (SELECT {q_ref_pk} FROM {schema_prefix}{self._q_ident(parent_table, dialect_low)} LIMIT 1)",
-                        sql
-                    )
+                    lookup = pk_lookup_expr(parent_table, ref_pk, qual_schema, dialect_low)
+                    new_sql = null_fix_pattern.sub(f"SET {q_col} = {lookup}", sql)
                     sql = new_sql
                     sql_upper = sql.upper()
                     logger.info(f"Safety: Replaced SET {column}=NULL with valid default ID for {action['action_id']}")
@@ -743,16 +656,13 @@ class OptimizationPlannerAgent:
                         col_type = self.get_column_type(schema_ddl, table, column).lower()
                         is_varchar = any(kw in col_type for kw in ["varchar", "varying", "char", "text"])
 
-                        if is_varchar and dialect_low == "postgresql":
+                        if is_varchar:
+                            num_cond = non_numeric_condition(q_col, dialect_low)
+                            cast_col = cast_numeric(q_col, dialect_low)
                             if op == ">":
-                                cleanup = f"UPDATE {q_table} SET {q_col} = '1' WHERE {q_col} IS NULL OR {q_col} !~ '^-?[0-9]+(\\.[0-9]+)?$' OR ({q_col}::numeric) <= 0; "
+                                cleanup = f"UPDATE {q_table} SET {q_col} = '1' WHERE {num_cond} OR {cast_col} <= 0; "
                             else:
-                                cleanup = f"UPDATE {q_table} SET {q_col} = '0' WHERE {q_col} IS NULL OR {q_col} !~ '^-?[0-9]+(\\.[0-9]+)?$' OR ({q_col}::numeric) < 0; "
-                        elif is_varchar and dialect_low in ("mysql", "mariadb"):
-                            if op == ">":
-                                cleanup = f"UPDATE {q_table} SET {q_col} = '1' WHERE {q_col} IS NULL OR {q_col} NOT REGEXP '^-?[0-9]+(\\\\.[0-9]+)?$' OR CAST({q_col} AS DECIMAL(15,2)) <= 0; "
-                            else:
-                                cleanup = f"UPDATE {q_table} SET {q_col} = '0' WHERE {q_col} IS NULL OR {q_col} NOT REGEXP '^-?[0-9]+(\\\\.[0-9]+)?$' OR CAST({q_col} AS DECIMAL(15,2)) < 0; "
+                                cleanup = f"UPDATE {q_table} SET {q_col} = '0' WHERE {num_cond} OR {cast_col} < 0; "
                         else:
                             if op == ">":
                                 cleanup = f"UPDATE {q_table} SET {q_col} = 1 WHERE {q_col} <= 0 OR {q_col} IS NULL; "
@@ -780,7 +690,7 @@ class OptimizationPlannerAgent:
             action["sql"] = sql
 
             # Ensure any unquoted mixed-case identifiers in the SQL are safely double-quoted (outside string literals)
-            if dialect_low not in ("mysql", "mariadb"):
+            if dialect_low != "mysql":
                 cur_sql = action.get("sql", "")
                 if table:
                     cur_sql = self._ensure_quoted(cur_sql, table)

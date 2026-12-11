@@ -29,6 +29,7 @@ from auditbot.db.connector import get_engine
 from auditbot.db.extractor import list_schemas, extract_schema
 from auditbot.db.repository import MetaRepository
 from auditbot.utils.model_catalog import MODEL_OPTIONS
+from auditbot.utils.security import is_public_demo_mode, validate_db_uri
 
 from styles import CUSTOM_CSS
 from components import (
@@ -52,13 +53,8 @@ def _mask_db_uri(uri: str) -> str:
 
 
 def _is_allowed_db_uri(uri: str) -> tuple[bool, str]:
-    """Validate user-supplied DB URI against local file exposure rules."""
-    if not uri or not uri.strip():
-        return False, "Please enter a Database URL first."
-    if uri.strip().lower().startswith("sqlite"):
-        if os.getenv("ALLOW_SQLITE_URI", "false").strip().lower() != "true":
-            return False, "SQLite file URIs are disabled in web UI (set ALLOW_SQLITE_URI=true to allow)."
-    return True, ""
+    """Validate user-supplied DB URI against allowlist & local file exposure rules."""
+    return validate_db_uri(uri)
 
 
 def _dispose_engine_safe(eng) -> None:
@@ -134,7 +130,13 @@ def generate_report_md(report: dict, strategy: str, execution_result: dict, comp
     report_md += "---\n\n## 🔒 Dry-Run Validation Results\n\n"
     if execution_result and execution_result.get('results'):
         for res in execution_result.get('results', []):
-            r_icon = {'simulated_ok': '✅', 'simulated_warning': '⚠️', 'simulated_error': '❌'}.get(res.get('status'), '❓')
+            r_icon = {
+                'simulated_ok': '✅',
+                'simulated_warning': '⚠️',
+                'failed_requires_manual': '🛠️',
+                'failed_unsupported_dialect': '⚠️',
+                'simulated_error': '❌',
+            }.get(res.get('status'), '❓')
             report_md += f"- {r_icon} **{res.get('action_id', '?')}** — {res.get('message', '')}\n"
     else:
         report_md += "No validation results available.\n"
@@ -163,6 +165,10 @@ if _access_token and not st.session_state.get("_authenticated"):
             else:
                 st.error("Invalid access token.")
     st.stop()
+
+_demo_mode = is_public_demo_mode()
+if _demo_mode:
+    st.info("🔒 Public Demo Mode active — read-only diagnostics only. One-Click Healing and configuration/history mutations are disabled.")
 
 # ═══════════════════════════════════════════════════════════
 # SESSION STATE
@@ -545,24 +551,48 @@ if st.session_state.active_module == "Diagnostics":
                 exec_col1, exec_col2 = st.columns(2)
                 exec_col1.metric("✅ Passed", execution_result["success_count"])
                 exec_col2.metric("❌ Failed", execution_result["failed_count"])
+                manual_cnt = execution_result.get("manual_review_count", 0)
+                unsupported_cnt = execution_result.get("unsupported_dialect_count", 0)
+                code_err_cnt = execution_result.get("code_error_count", 0)
+                if manual_cnt or unsupported_cnt or code_err_cnt:
+                    parts = []
+                    if manual_cnt:
+                        parts.append(f"🛠️ Manual Cleanup Required: **{manual_cnt}**")
+                    if unsupported_cnt:
+                        parts.append(f"⚠️ Unsupported Dialect: **{unsupported_cnt}**")
+                    if code_err_cnt:
+                        parts.append(f"❌ SQL Error: **{code_err_cnt}**")
+                    st.caption(" · ".join(parts))
+
                 for res in execution_result.get("results", []):
-                    icon = {"simulated_ok": "✅", "simulated_warning": "⚠️", "simulated_error": "❌"}.get(res["status"], "❓")
+                    icon = {
+                        "simulated_ok": "✅",
+                        "simulated_warning": "⚠️",
+                        "failed_requires_manual": "🛠️",
+                        "failed_unsupported_dialect": "⚠️",
+                        "simulated_error": "❌",
+                    }.get(res["status"], "❓")
                     st.markdown(f"{icon} **{res['action_id']}** — {res['message']}")
-                    
-                    if res["status"] == "simulated_error":
+
+                    if res["status"] in ("simulated_error", "failed_requires_manual", "failed_unsupported_dialect"):
                         error_msg = res["message"].lower()
-                        suggestion = "Review the SQL syntax and ensure no dependent objects are blocking the operation."
+                        if res["status"] == "failed_unsupported_dialect":
+                            suggestion = "Unsupported DDL/operator for this database engine — apply an equivalent migration manually for your dialect."
+                        elif res["status"] == "failed_requires_manual":
+                            suggestion = "Dirty or incompatible existing rows blocked automatic enforcement. Clean/review the offending rows manually before applying this constraint/cast."
+                        else:
+                            suggestion = "Review the SQL syntax and ensure no dependent objects are blocking the operation."
                         if "used by a view" in error_msg or "depends on column" in error_msg:
                             suggestion = "Manual Fix: 1) DROP the dependent view(s), 2) Run this SQL manually, 3) Recreate the view(s)."
-                        elif "duplicate key value" in error_msg:
+                        elif "duplicate key value" in error_msg or "duplicate entry" in error_msg:
                             suggestion = "Manual Fix: Find and remove duplicate records in the table before applying this unique constraint or index."
                         elif "depends on it" in error_msg or "foreign key constraint" in error_msg:
-                            suggestion = "Manual Fix: You may need to temporarily drop foreign key constraints, run this action, and then recreate them."
+                            suggestion = "Manual Fix: Review or clean orphan values / temporarily drop dependent foreign key constraints before running this action."
                         elif "multiple primary keys" in error_msg:
                             suggestion = "Manual Fix: Drop the existing primary key before adding a new one."
-                        elif "data type mismatch" in error_msg or "cannot be cast automatically" in error_msg:
-                            suggestion = "Manual Fix: Use the 'USING' clause to specify how to cast the existing data (e.g., USING column_name::integer)."
-                        
+                        elif "data type mismatch" in error_msg or "cannot be cast automatically" in error_msg or "invalid input syntax for type" in error_msg:
+                            suggestion = "Manual Fix: Non-numeric or malformed string values cannot be safely cast automatically. Inspect and clean invalid rows, then apply with an explicit USING/CAST clause."
+
                         st.info(f"💡 **Recommendation:** {suggestion}")
 
                 st.markdown("---")
@@ -582,10 +612,12 @@ if st.session_state.active_module == "Diagnostics":
                         safe_ids.add(res["action_id"])
                 failed_ids = set()
                 for res in execution_result.get("results", []):
-                    if res["status"] == "simulated_error":
+                    if res["status"] in ("simulated_error", "failed_requires_manual", "failed_unsupported_dialect"):
                         failed_ids.add(res["action_id"])
 
-                if safe_ids:
+                if _demo_mode:
+                    st.info("🔒 One-Click Healing is disabled in Public Demo Mode (`PUBLIC_DEMO_MODE=true`). Download the SQL report above to inspect or apply fixes locally.")
+                elif safe_ids:
                     st.markdown(f'<div style="background:rgba(0,217,126,0.05);border:1px solid rgba(0,217,126,0.2);border-radius:10px;padding:14px 18px;margin-bottom:12px;"><span style="color:#00d97e;font-weight:600;">✅ {len(safe_ids)} action(s) ready to apply</span>'
                                 + (f' &nbsp;·&nbsp; <span style="color:#f87171;">❌ {len(failed_ids)} will be skipped (failed dry-run)</span>' if failed_ids else '')
                                 + '</div>', unsafe_allow_html=True)
@@ -1047,13 +1079,14 @@ elif st.session_state.active_module == "History":
                         key=f"rn_{uid}",
                         label_visibility="collapsed",
                         placeholder="Enter session name...",
+                        disabled=_demo_mode,
                     )
                 with rn_col2:
-                    if st.button("Save Name", key=f"btn_{uid}", use_container_width=True):
+                    if st.button("Save Name", key=f"btn_{uid}", use_container_width=True, disabled=_demo_mode) and not _demo_mode:
                         _repo.rename_session(uid, new_sess_name)
                         st.rerun()
                 with rn_col3:
-                    if st.button("🗑️ Delete", key=f"del_{uid}", type="secondary", use_container_width=True):
+                    if st.button("🗑️ Delete", key=f"del_{uid}", type="secondary", use_container_width=True, disabled=_demo_mode) and not _demo_mode:
                         _repo.delete_session(uid)
                         st.rerun()
 
@@ -1172,6 +1205,8 @@ elif st.session_state.active_module == "History":
                             "ok": "✅",
                             "success": "✅",
                             "simulated_warning": "⚠️",
+                            "failed_requires_manual": "🛠️",
+                            "failed_unsupported_dialect": "⚠️",
                             "simulated_error": "❌",
                             "error": "❌",
                             "failed": "❌",
@@ -1224,20 +1259,23 @@ elif st.session_state.active_module == "Custom Rules":
     # Add new rule form
     st.markdown(section_header_html("add_circle", "Add New Rule", "var(--success)"), unsafe_allow_html=True)
 
-    with st.form("add_rule_form", clear_on_submit=True):
-        rule_name = st.text_input("Rule Name", placeholder='e.g., "Require created_at column"')
-        rule_desc = st.text_input("Description (optional)", placeholder="Brief explanation of why this rule matters")
-        rule_text = st.text_area("Rule Definition", placeholder='e.g., "All tables must have a created_at and updated_at column of type TIMESTAMP."', height=100)
-        rule_severity = st.selectbox("Severity", ["high", "medium", "low"], index=1)
-        submitted = st.form_submit_button("➕ Add Rule", use_container_width=True)
+    if _demo_mode:
+        st.info("🔒 Creating, toggling, and deleting custom rules is disabled in Public Demo Mode (`PUBLIC_DEMO_MODE=true`).")
+    else:
+        with st.form("add_rule_form", clear_on_submit=True):
+            rule_name = st.text_input("Rule Name", placeholder='e.g., "Require created_at column"')
+            rule_desc = st.text_input("Description (optional)", placeholder="Brief explanation of why this rule matters")
+            rule_text = st.text_area("Rule Definition", placeholder='e.g., "All tables must have a created_at and updated_at column of type TIMESTAMP."', height=100)
+            rule_severity = st.selectbox("Severity", ["high", "medium", "low"], index=1)
+            submitted = st.form_submit_button("➕ Add Rule", use_container_width=True)
 
-        if submitted:
-            if rule_name and rule_text:
-                _repo.save_custom_rule(rule_name, rule_desc, rule_text, rule_severity)
-                st.success(f"✅ Rule '{rule_name}' added successfully!")
-                st.rerun()
-            else:
-                st.error("⚠️ Rule Name and Rule Definition are required.")
+            if submitted:
+                if rule_name and rule_text:
+                    _repo.save_custom_rule(rule_name, rule_desc, rule_text, rule_severity)
+                    st.success(f"✅ Rule '{rule_name}' added successfully!")
+                    st.rerun()
+                else:
+                    st.error("⚠️ Rule Name and Rule Definition are required.")
 
     st.markdown("<br>", unsafe_allow_html=True)
 
@@ -1276,11 +1314,11 @@ Created: {rule.get('created_at', '?')[:16]}
             btn_col1, btn_col2 = st.columns([3, 1])
             with btn_col1:
                 toggle_label = "⏸️ Disable" if enabled else "✅ Enable"
-                if st.button(toggle_label, key=f"toggle_{rule_id}", use_container_width=True):
+                if st.button(toggle_label, key=f"toggle_{rule_id}", use_container_width=True, disabled=_demo_mode) and not _demo_mode:
                     _repo.toggle_custom_rule(rule_id, not enabled)
                     st.rerun()
             with btn_col2:
-                if st.button("🗑️ Delete", key=f"delete_{rule_id}", use_container_width=True):
+                if st.button("🗑️ Delete", key=f"delete_{rule_id}", use_container_width=True, disabled=_demo_mode) and not _demo_mode:
                     _repo.delete_custom_rule(rule_id)
                     st.rerun()
     else:

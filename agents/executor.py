@@ -17,10 +17,79 @@ import sqlparse
 from sqlalchemy.engine import Engine
 from sqlalchemy import inspect, text
 
+try:
+    from auditbot.utils.security import require_write_access
+except ImportError:
+    from utils.security import require_write_access
+
 logger = logging.getLogger("auditbot.agents.executor")
 
 SANDBOX_SCHEMA = "_dbdoctor_sandbox"
 MAX_COPY_ROWS = 10000  # Safety limit per table to prevent memory issues
+
+_MANUAL_REVIEW_ERROR_MARKERS = (
+    "invalid input syntax for type",
+    "cannot cast type",
+    "value out of range",
+    "numeric field overflow",
+    "violates foreign key constraint",
+    "violates unique constraint",
+    "violates check constraint",
+    "violates not-null constraint",
+    "contains null values",
+    "could not create unique index",
+    "duplicate key value",
+    "duplicate entry",
+    "foreign key constraint fails",
+    "check constraint",
+    "incorrect decimal value",
+    "incorrect integer value",
+    "truncated incorrect",
+    "data truncated",
+    "datatype mismatch",
+)
+
+_UNSUPPORTED_DIALECT_ERROR_MARKERS = (
+    "does not support",
+    "not supported",
+    "unsupported",
+    "feature not supported",
+    "cannot add a primary key column",
+    "cannot add a column with non-constant default",
+    'near "alter": syntax error',
+    'near "modify": syntax error',
+    'near "constraint": syntax error',
+    "unknown system variable",
+)
+
+_SQLITE_UNSUPPORTED_SQL_RE = re.compile(
+    r"(?:\bALTER\s+TABLE\b[\s\S]*?(?:\bALTER\s+COLUMN\b|\bMODIFY\s+(?:COLUMN\b)?|\bADD\s+CONSTRAINT\b|\bDROP\s+CONSTRAINT\b|\bADD\s+(?:COLUMN\s+)?\w+\s+[^;]*\bPRIMARY\s+KEY\b)|::\s*\w+|!~)",
+    re.IGNORECASE,
+)
+
+
+def classify_execution_error(error: Exception | str, sql: str = "", dialect: str = "postgresql") -> str:
+    """Classify a dry-run SQL failure cleanly without masking real errors.
+
+    Returns one of:
+    - 'failed_requires_manual': SQL syntax/dialect is valid, but dirty/incompatible rows block it.
+    - 'failed_unsupported_dialect': Dialect lacks the DDL/operator feature used.
+    - 'simulated_error': Actual SQL/schema/code error.
+    """
+    msg = str(error or "").lower()
+    d = (dialect or "").lower()
+
+    if any(marker in msg for marker in _MANUAL_REVIEW_ERROR_MARKERS):
+        return "failed_requires_manual"
+
+    if any(marker in msg for marker in _UNSUPPORTED_DIALECT_ERROR_MARKERS):
+        return "failed_unsupported_dialect"
+
+    if "sqlite" in d and _SQLITE_UNSUPPORTED_SQL_RE.search(sql or ""):
+        if "syntax error" in msg or "cannot add" in msg or "unrecognized token" in msg:
+            return "failed_unsupported_dialect"
+
+    return "simulated_error"
 
 
 class ExecutionAgent:
@@ -61,6 +130,19 @@ class ExecutionAgent:
         results = []
         success_count = 0
         failed_count = 0
+        manual_review_count = 0
+        unsupported_dialect_count = 0
+        code_error_count = 0
+
+        def _record_failure_status(status: str) -> None:
+            nonlocal failed_count, manual_review_count, unsupported_dialect_count, code_error_count
+            failed_count += 1
+            if status == "failed_requires_manual":
+                manual_review_count += 1
+            elif status == "failed_unsupported_dialect":
+                unsupported_dialect_count += 1
+            else:
+                code_error_count += 1
 
         actions = action_plan.get("actions", [])
         if not actions:
@@ -92,7 +174,7 @@ class ExecutionAgent:
                             safety_result = self._static_safety_check(sql, action_id)
                             if safety_result:
                                 results.append(safety_result)
-                                failed_count += 1
+                                _record_failure_status(safety_result["status"])
                                 logger.info(f"Action {action_id}: BLOCKED — {safety_result['message']}")
                                 continue
 
@@ -130,16 +212,26 @@ class ExecutionAgent:
                                 except Exception:
                                     pass
                                 error_msg = str(exec_err).split('\n')[0]
-                                logger.error(f"Sequential dry-run failed for {action_id}: {error_msg}")
+                                err_status = classify_execution_error(exec_err, sql, self.dialect)
+                                logger.error(f"Sequential dry-run failed for {action_id} [{err_status}]: {error_msg}")
+                                prefix = (
+                                    "Requires manual cleanup / review"
+                                    if err_status == "failed_requires_manual"
+                                    else (
+                                        "Unsupported in target dialect"
+                                        if err_status == "failed_unsupported_dialect"
+                                        else "SQL execution failed"
+                                    )
+                                )
                                 result = {
                                     "action_id": action_id,
-                                    "status": "simulated_error",
-                                    "message": f"SQL execution failed: {error_msg}",
+                                    "status": err_status,
+                                    "message": f"{prefix}: {error_msg}",
                                     "sql": sql,
                                     "verification": "transactional_rollback",
                                     "duration_ms": duration_ms
                                 }
-                                failed_count += 1
+                                _record_failure_status(err_status)
                                 
                             results.append(result)
                             logger.info(f"Action {action_id}: {result['status']} — {result['message']}")
@@ -155,7 +247,7 @@ class ExecutionAgent:
                     safety_result = self._static_safety_check(sql, action_id)
                     if safety_result:
                         results.append(safety_result)
-                        failed_count += 1
+                        _record_failure_status(safety_result["status"])
                         logger.info(f"Action {action_id}: BLOCKED — {safety_result['message']}")
                         continue
 
@@ -168,7 +260,7 @@ class ExecutionAgent:
                     if result["status"] in ("simulated_ok", "simulated_warning"):
                         success_count += 1
                     else:
-                        failed_count += 1
+                        _record_failure_status(result["status"])
 
                     results.append(result)
                     logger.info(f"Action {action_id}: {result['status']} — {result['message']}")
@@ -183,7 +275,10 @@ class ExecutionAgent:
             "strategy": actual_strategy,
             "results": results,
             "success_count": success_count,
-            "failed_count": failed_count
+            "failed_count": failed_count,
+            "manual_review_count": manual_review_count,
+            "unsupported_dialect_count": unsupported_dialect_count,
+            "code_error_count": code_error_count,
         }
 
     # ══════════════════════════════════════════════════════════
@@ -487,11 +582,21 @@ class ExecutionAgent:
         except Exception as e:
             duration_ms = round((time.time() - start) * 1000)
             error_msg = str(e).split('\n')[0]
-            logger.error(f"Sandbox execution failed for {action_id}: {error_msg}")
+            err_status = classify_execution_error(e, sql, self.dialect)
+            logger.error(f"Sandbox execution failed for {action_id} [{err_status}]: {error_msg}")
+            prefix = (
+                "Requires manual cleanup / review in sandbox"
+                if err_status == "failed_requires_manual"
+                else (
+                    "Unsupported in target dialect"
+                    if err_status == "failed_unsupported_dialect"
+                    else "SQL execution failed in sandbox"
+                )
+            )
             return {
                 "action_id": action_id,
-                "status": "simulated_error",
-                "message": f"SQL execution failed in sandbox: {error_msg}",
+                "status": err_status,
+                "message": f"{prefix}: {error_msg}",
                 "sql": sql,
                 "verification": "shadow_schema",
                 "duration_ms": duration_ms
@@ -567,6 +672,15 @@ class ExecutionAgent:
                 warning = f"Table '{ref}' not found in schema. SQL may fail at execution time."
                 logger.warning(f"Table reference warning for {action_id}: {warning}")
 
+        if "sqlite" in (self.dialect or "").lower() and _SQLITE_UNSUPPORTED_SQL_RE.search(sql or ""):
+            return {
+                "action_id": action_id,
+                "status": "failed_unsupported_dialect",
+                "message": "SQLite does not support this ALTER/cast/regex syntax directly.",
+                "sql": sql,
+                "verification": "static_analysis",
+            }
+
         status = "simulated_warning" if warning else "simulated_ok"
         message = warning if warning else "SQL is valid (static analysis). Safe to execute."
 
@@ -595,6 +709,7 @@ class ExecutionAgent:
             repo: Optional MetaRepository for audit trail logging
             session_uid: Optional session UID for audit trail
         """
+        require_write_access("one_click_healing")
         results = []
         success_count = 0
         failed_count = 0

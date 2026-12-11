@@ -11,25 +11,44 @@ from agents.rules.constants import (
     GLOBAL_BOOLEAN_VARCHAR_COLUMNS,
     GLOBAL_MUST_BE_UNIQUE
 )
-from agents.rules.parser import parse_ddl_tables, get_defined_tables
+from agents.rules.parser import get_column_type, get_defined_tables, get_table_pk, parse_ddl_tables
+from agents.rules.sql_dialect import (
+    DDL_ALL_TYPES_CHAR_RE,
+    DDL_ALL_TYPES_RE,
+    DDL_INT_TYPES_RE,
+    build_add_check_sql,
+    build_add_fk_sql,
+    build_add_pk_sql,
+    build_add_unique_sql,
+    build_alter_type_boolean_sql,
+    build_alter_type_numeric_sql,
+    build_create_index_sql,
+    build_drop_index_sql,
+    build_rename_column_sql,
+    build_set_default_sql,
+    build_set_not_null_sql,
+    current_timestamp,
+    quote_ident,
+)
 
 logger = logging.getLogger("auditbot.agents.rules.schema")
 
-def _q(ident: str) -> str:
-    if not ident:
-        return ""
-    ident = str(ident).strip()
-    if ident.startswith('"') and ident.endswith('"'):
-        return ident
-    return f'"{ident}"'
+
+def _q(ident: str, dialect: str = "postgresql") -> str:
+    return quote_ident(ident, dialect)
 
 
-def check_naming_violations(schema_ddl: str, add_issue_fn) -> None:
+def check_naming_violations(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> None:
     # 1. camelCase Naming
     table_sections_1 = parse_ddl_tables(schema_ddl)
     for section, table_name, paren_start, paren_end, col_body in table_sections_1:
         for col_match in re.finditer(
-            r'[\s,]([a-zA-Z_]\w*)\s+(?:SERIAL|INT|INTEGER|VARCHAR|TEXT|BOOLEAN|FLOAT|TIMESTAMP|DATE|NUMERIC|DECIMAL|CHAR|SMALLINT|BIGINT|REAL|DOUBLE)',
+            rf'[\s,]([a-zA-Z_]\w*)\s+{DDL_ALL_TYPES_CHAR_RE}',
             col_body, re.IGNORECASE
         ):
             col_name = col_match.group(1)
@@ -49,7 +68,7 @@ def check_naming_violations(schema_ddl: str, add_issue_fn) -> None:
                     issue_type="naming_violation", severity="low", confidence=1.0,
                     reason=f"Column '{col_name}' uses camelCase instead of snake_case ('{snake_name}').",
                     impact="Inconsistent naming convention across the schema.",
-                    fix=f"ALTER TABLE public.{_q(table_name)} RENAME COLUMN {_q(col_name)} TO {_q(snake_name)};"
+                    fix=build_rename_column_sql(table_name, col_name, snake_name, schema_name, dialect)
                 )
 
     # 1b. flatcase Naming
@@ -58,7 +77,7 @@ def check_naming_violations(schema_ddl: str, add_issue_fn) -> None:
     for section, table_name, paren_start, paren_end, col_body in table_sections_1:
         section_flatcase_hits = []
         for col_match in re.finditer(
-            r'[\s,]([a-zA-Z_]\w*)\s+(?:SERIAL|INT|INTEGER|VARCHAR|TEXT|BOOLEAN|FLOAT|TIMESTAMP|DATE|NUMERIC|DECIMAL|DOUBLE|BIGINT|SMALLINT|CHARACTER)',
+            rf'[\s,]([a-zA-Z_]\w*)\s+{DDL_ALL_TYPES_RE}',
             col_body, re.IGNORECASE
         ):
             col_name = col_match.group(1).lower().strip()
@@ -75,12 +94,17 @@ def check_naming_violations(schema_ddl: str, add_issue_fn) -> None:
                     issue_type="naming_violation", severity="low", confidence=1.0,
                     reason=f"Column '{col_name}' appears to be a flatcase multi-word identifier. Should be '{snake_name}' (snake_case).",
                     impact="Inconsistent naming convention across the schema.",
-                    fix=f"ALTER TABLE public.{_q(table_name)} RENAME COLUMN {_q(col_name)} TO {_q(snake_name)};"
+                    fix=build_rename_column_sql(table_name, col_name, snake_name, schema_name, dialect)
                 )
         if section_flatcase_hits:
             logger.info(f"Post-process flatcase: TABLE={table_name}, hits={section_flatcase_hits}")
 
-def check_duplicate_indexes(schema_ddl: str, add_issue_fn) -> None:
+def check_duplicate_indexes(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> None:
     index_pattern = re.compile(
         r'CREATE\s+INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?\s+ON\s+(?:"?\w+"?\.)?"?(\w+)"?\s*\(([^)]+)\)',
         re.IGNORECASE
@@ -93,7 +117,7 @@ def check_duplicate_indexes(schema_ddl: str, add_issue_fn) -> None:
         key = (idx_table, idx_cols)
         index_map.setdefault(key, []).append(idx_name)
 
-    for (idx_table, idx_cols), idx_names in index_map.items():
+    for (idx_table, idx_cols), idx_names in sorted(index_map.items()):
         if len(idx_names) > 1:
             dup_name = idx_names[-1]
             add_issue_fn(
@@ -101,10 +125,15 @@ def check_duplicate_indexes(schema_ddl: str, add_issue_fn) -> None:
                 issue_type="duplicate_index", severity="medium", confidence=1.0,
                 reason=f"Duplicate indexes found on {idx_table}({idx_cols}): {', '.join(idx_names)}.",
                 impact="Wastes storage and slows down INSERT/UPDATE/DELETE operations.",
-                fix=f"DROP INDEX IF EXISTS {dup_name};"
+                fix=build_drop_index_sql(dup_name, idx_table, schema_name, dialect)
             )
 
-def check_missing_indexes_on_lookup(schema_ddl: str, add_issue_fn) -> None:
+def check_missing_indexes_on_lookup(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> None:
     table_sections_3 = parse_ddl_tables(schema_ddl)
     for section, table_name, paren_start, paren_end, col_body in table_sections_3:
         if re.search(r'\bemail\b\s+(?:VARCHAR|TEXT|CHARACTER)', col_body, re.IGNORECASE):
@@ -130,10 +159,17 @@ def check_missing_indexes_on_lookup(schema_ddl: str, add_issue_fn) -> None:
                     issue_type="missing_index", severity="high", confidence=0.95,
                     reason=f"Column 'email' in '{table_name}' is a frequently queried column but lacks an index.",
                     impact="Slow performance on login, search, and lookup queries.",
-                    fix=f"CREATE INDEX IF NOT EXISTS idx_{table_name.lower()}_email ON public.{_q(table_name)}({_q('email')});"
+                    fix=build_create_index_sql(
+                        f"idx_{table_name.lower()}_email", table_name, ["email"], schema_name, dialect
+                    )
                 )
 
-def check_missing_not_null(schema_ddl: str, add_issue_fn) -> None:
+def check_missing_not_null(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> None:
     MUST_NOT_NULL_COLUMNS = GLOBAL_MUST_NOT_NULL_COLUMNS
     MUST_NOT_NULL_SKIP_TABLES = GLOBAL_MUST_NOT_NULL_SKIP_TABLES
     MUST_NOT_NULL_SKIP_BUSINESS = GLOBAL_MUST_NOT_NULL_SKIP_BUSINESS
@@ -143,7 +179,7 @@ def check_missing_not_null(schema_ddl: str, add_issue_fn) -> None:
         if table_name.lower() in ("users", "accounts", "customers"):
             columns_to_check.add("email")
             
-        for col_name in columns_to_check:
+        for col_name in sorted(columns_to_check):
             if table_name.lower() in MUST_NOT_NULL_SKIP_TABLES and col_name == "status":
                 logger.info(f"[S4] Skip 'status' NOT NULL for table '{table_name}' (excluded table)")
                 continue
@@ -167,15 +203,21 @@ def check_missing_not_null(schema_ddl: str, add_issue_fn) -> None:
                     if has_default:
                         logger.info(f"[S4] Skip NOT NULL for {table_name}.{col_name} — has DEFAULT")
                         continue
+                    col_type = get_column_type(schema_ddl, table_name, col_name)
                     add_issue_fn(
                         table=table_name, column=col_name,
                         issue_type="missing_not_null", severity="medium", confidence=0.9,
                         reason=f"Column '{col_name}' is a business-critical field that should never be NULL.",
                         impact=f"Allows records with undefined {col_name}, causing application logic errors.",
-                        fix=f"ALTER TABLE public.{_q(table_name)} ALTER COLUMN {_q(col_name)} SET NOT NULL;"
+                        fix=build_set_not_null_sql(table_name, col_name, schema_name, dialect, col_type)
                     )
 
-def check_missing_check_constraints(schema_ddl: str, add_issue_fn) -> None:
+def check_missing_check_constraints(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> None:
     MUST_CHECK_POSITIVE = GLOBAL_MUST_CHECK_POSITIVE
     MUST_CHECK_ENUM = GLOBAL_MUST_CHECK_ENUM
     table_sections_5 = parse_ddl_tables(schema_ddl)
@@ -188,7 +230,7 @@ def check_missing_check_constraints(schema_ddl: str, add_issue_fn) -> None:
         }
         table_cols_5a = set()
         for cm in re.finditer(
-            r'\b(\w+)\s+(?:SERIAL|INT(?:EGER)?|BIGINT|SMALLINT|NUMERIC|DECIMAL|FLOAT|DOUBLE|REAL|VARCHAR|TEXT|CHARACTER|TIMESTAMP|DATE|BOOLEAN)',
+            rf'\b(\w+)\s+{DDL_ALL_TYPES_CHAR_RE}',
             col_body, re.IGNORECASE
         ):
             table_cols_5a.add(cm.group(1).lower())
@@ -212,11 +254,17 @@ def check_missing_check_constraints(schema_ddl: str, add_issue_fn) -> None:
                     issue_type="missing_check", severity="medium", confidence=0.9,
                     reason=f"Column '{col_name}' {desc} but has no CHECK constraint.",
                     impact=f"Allows invalid {col_name} values that violate business rules.",
-                    fix=f"ALTER TABLE public.{_q(table_name)} ADD CONSTRAINT chk_{table_name.lower()}_{col_name.lower()} CHECK ({_q(col_name)} {op});"
+                    fix=build_add_check_sql(
+                        table_name,
+                        f"chk_{table_name.lower()}_{col_name.lower()}",
+                        f"{_q(col_name, dialect)} {op}",
+                        schema_name,
+                        dialect,
+                    )
                 )
 
         # 5b. Enum CHECK constraints
-        for col_name in MUST_CHECK_ENUM:
+        for col_name in sorted(MUST_CHECK_ENUM):
             col_exists = re.search(
                 rf'\b{re.escape(col_name)}\b\s+(?:VARCHAR|TEXT|CHARACTER)',
                 col_body, re.IGNORECASE
@@ -246,12 +294,23 @@ def check_missing_check_constraints(schema_ddl: str, add_issue_fn) -> None:
                         issue_type="missing_check", severity="medium", confidence=0.85,
                         reason=f"Column '{col_name}' should only contain valid enum values but has no CHECK constraint.",
                         impact=f"Allows invalid '{col_name}' values like typos or garbage data.",
-                        fix=f"ALTER TABLE public.{_q(table_name)} ADD CONSTRAINT chk_{table_name.lower()}_{col_name.lower()} CHECK ({_q(col_name)} IN ({valid_vals}));"
+                        fix=build_add_check_sql(
+                            table_name,
+                            f"chk_{table_name.lower()}_{col_name.lower()}",
+                            f"{_q(col_name, dialect)} IN ({valid_vals})",
+                            schema_name,
+                            dialect,
+                        )
                     )
             else:
                 logger.debug(f"[S5-DEBUG] Table '{table_name}': enum column '{col_name}' NOT found in DDL")
 
-def check_missing_unique_email(schema_ddl: str, add_issue_fn) -> None:
+def check_missing_unique_email(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> None:
     table_sections_6 = parse_ddl_tables(schema_ddl)
     for section, table_name, paren_start, paren_end, col_body in table_sections_6:
         if re.search(r'\bemail\b\s+(?:VARCHAR|TEXT|CHARACTER)', col_body, re.IGNORECASE):
@@ -260,7 +319,7 @@ def check_missing_unique_email(schema_ddl: str, add_issue_fn) -> None:
                 col_body, re.IGNORECASE
             ))
             has_unique_idx = bool(re.search(
-                r'CREATE\s+UNIQUE\s+INDEX\s+\S+\s+ON\s+' + re.escape(table_name) + r'\s*\([^)]*email[^)]*\)',
+                r'CREATE\s+UNIQUE\s+INDEX\s+\S+\s+ON\s+(?:"?\w+"?\.)?"?' + re.escape(table_name) + r'"?\s*\([^)]*email[^)]*\)',
                 schema_ddl, re.IGNORECASE
             ))
             is_saas = "tenant" in schema_ddl.lower() or "subscription" in schema_ddl.lower()
@@ -271,14 +330,21 @@ def check_missing_unique_email(schema_ddl: str, add_issue_fn) -> None:
                     issue_type="missing_unique", severity="medium", confidence=0.9,
                     reason=f"Column 'email' in '{table_name}' should be unique to prevent duplicate accounts.",
                     impact="Allows duplicate email registrations, causing authentication and data integrity issues.",
-                    fix=f"ALTER TABLE public.{_q(table_name)} ADD CONSTRAINT uq_{table_name.lower()}_email UNIQUE ({_q('email')});"
+                    fix=build_add_unique_sql(
+                        table_name, f"uq_{table_name.lower()}_email", ["email"], schema_name, dialect
+                    )
                 )
 
-def check_missing_not_null_additional(schema_ddl: str, add_issue_fn) -> None:
+def check_missing_not_null_additional(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> None:
     EXTRA_NOT_NULL_COLUMNS = {"sku"}
     table_sections_7 = parse_ddl_tables(schema_ddl)
     for section, table_name, paren_start, paren_end, col_body in table_sections_7:
-        for col_name in EXTRA_NOT_NULL_COLUMNS:
+        for col_name in sorted(EXTRA_NOT_NULL_COLUMNS):
             col_def_match = re.search(
                 rf'\b{re.escape(col_name)}\b\s+(?:VARCHAR|TEXT|CHARACTER)',
                 col_body, re.IGNORECASE
@@ -289,15 +355,21 @@ def check_missing_not_null_additional(schema_ddl: str, add_issue_fn) -> None:
                     col_body, re.IGNORECASE
                 ))
                 if not has_not_null:
+                    col_type = get_column_type(schema_ddl, table_name, col_name)
                     add_issue_fn(
                         table=table_name, column=col_name,
                         issue_type="missing_not_null", severity="medium", confidence=0.85,
                         reason=f"Column '{col_name}' is a business-critical identifier that should never be NULL.",
                         impact=f"Allows records with undefined {col_name}, causing data quality issues.",
-                        fix=f"ALTER TABLE public.{_q(table_name)} ALTER COLUMN {_q(col_name)} SET NOT NULL;"
+                        fix=build_set_not_null_sql(table_name, col_name, schema_name, dialect, col_type)
                     )
 
-def check_missing_primary_keys(schema_ddl: str, add_issue_fn) -> None:
+def check_missing_primary_keys(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> None:
     table_sections_9 = parse_ddl_tables(schema_ddl)
     for section, table_name, paren_start, paren_end, col_body in table_sections_9:
         has_pk = bool(re.search(r'\bPRIMARY\s+KEY\b', col_body, re.IGNORECASE))
@@ -307,13 +379,15 @@ def check_missing_primary_keys(schema_ddl: str, add_issue_fn) -> None:
             # so branch on whether the column already exists.
             has_id_column = bool(re.search(r'(?im)^\s*"?id"?\s+[A-Za-z]', col_body))
             if has_id_column:
-                fix = (f"ALTER TABLE public.{_q(table_name)} "
-                       f"ADD CONSTRAINT {_q(table_name + '_pkey')} PRIMARY KEY (id);")
+                fix = build_add_pk_sql(
+                    table_name, pk_col="id", schema=schema_name, dialect=dialect, has_existing_col=True
+                )
                 reason = (f"Table '{table_name}' has no PRIMARY KEY defined, although it "
                           f"already has an 'id' column.")
             else:
-                fix = (f"ALTER TABLE public.{_q(table_name)} "
-                       f"ADD COLUMN id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY;")
+                fix = build_add_pk_sql(
+                    table_name, pk_col="id", schema=schema_name, dialect=dialect, has_existing_col=False
+                )
                 reason = f"Table '{table_name}' has no PRIMARY KEY defined."
             add_issue_fn(
                 table=table_name, column=None,
@@ -323,12 +397,17 @@ def check_missing_primary_keys(schema_ddl: str, add_issue_fn) -> None:
                 fix=fix
             )
 
-def check_missing_foreign_keys(schema_ddl: str, add_issue_fn) -> None:
+def check_missing_foreign_keys(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> None:
     table_sections_10 = parse_ddl_tables(schema_ddl)
     defined_tables = get_defined_tables(schema_ddl)
     for section, table_name, paren_start, paren_end, col_body in table_sections_10:
         for col_match in re.finditer(
-            r'[\s,](\w*[Ii]d)\s+(INTEGER|INT|BIGINT|SMALLINT|SERIAL)(?![^(]*\bFOREIGN\s+KEY)',
+            rf'[\s,](\w*[Ii]d)\s+{DDL_INT_TYPES_RE}(?![^(]*\bFOREIGN\s+KEY)',
             col_body
         ):
             col_name_raw = col_match.group(1)
@@ -396,15 +475,29 @@ def check_missing_foreign_keys(schema_ddl: str, add_issue_fn) -> None:
             ))
             if has_fk_decl:
                 continue
+            ref_pk = get_table_pk(schema_ddl, ref_table) or "id"
             add_issue_fn(
                 table=table_name, column=col_name_raw,
                 issue_type="missing_foreign_key", severity="medium", confidence=0.95,
                 reason=f"Column '{col_name_raw}' in '{table_name}' appears to reference '{ref_table}' but has no FOREIGN KEY constraint.",
                 impact=f"Without a FK constraint, orphaned '{col_name_raw}' values can accumulate, breaking referential integrity.",
-                fix=f"ALTER TABLE public.{_q(table_name)} ADD CONSTRAINT fk_{table_name.lower()}_{col_name_lower} FOREIGN KEY ({_q(col_name_raw)}) REFERENCES public.{_q(ref_table)}(id);"
+                fix=build_add_fk_sql(
+                    table_name,
+                    col_name_raw,
+                    ref_table,
+                    ref_pk,
+                    f"fk_{table_name.lower()}_{col_name_lower}",
+                    schema_name,
+                    dialect,
+                )
             )
 
-def check_missing_indexes_on_fk(schema_ddl: str, add_issue_fn) -> None:
+def check_missing_indexes_on_fk(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> None:
     defined_tables = get_defined_tables(schema_ddl)
     defined_indexes = set()
     for idx_match in re.finditer(
@@ -434,7 +527,7 @@ def check_missing_indexes_on_fk(schema_ddl: str, add_issue_fn) -> None:
     fk_columns_per_table = {}
     for section, table_name, paren_start, paren_end, col_body in table_sections_11:
         for col_match in re.finditer(
-            r'[\s,](\w*[Ii]d)\s+(INTEGER|INT|BIGINT|SMALLINT|SERIAL)',
+            rf'[\s,](\w*[Ii]d)\s+{DDL_INT_TYPES_RE}',
             col_body, re.IGNORECASE
         ):
             col_name_raw = col_match.group(1)
@@ -494,7 +587,7 @@ def check_missing_indexes_on_fk(schema_ddl: str, add_issue_fn) -> None:
 
     for section, table_name, paren_start, paren_end, col_body in table_sections_11:
         for col_match in re.finditer(
-            r'[\s,](\w*[Ii]d)\s+(INTEGER|INT|BIGINT|SMALLINT|SERIAL)',
+            rf'[\s,](\w*[Ii]d)\s+{DDL_INT_TYPES_RE}',
             col_body, re.IGNORECASE
         ):
             col_name_raw = col_match.group(1)
@@ -517,15 +610,26 @@ def check_missing_indexes_on_fk(schema_ddl: str, add_issue_fn) -> None:
                     issue_type="missing_index", severity="high", confidence=0.95,
                     reason=f"Column '{col_name_raw}' in '{table_name}' is a foreign key column without an index.",
                     impact="JOIN and WHERE queries filtering by this column will perform sequential scans, degrading performance.",
-                    fix=f"CREATE INDEX IF NOT EXISTS idx_{table_name.lower()}_{col_name_lower} ON public.{_q(table_name)}({_q(col_name_raw)});"
+                    fix=build_create_index_sql(
+                        f"idx_{table_name.lower()}_{col_name_lower}",
+                        table_name,
+                        [col_name_raw],
+                        schema_name,
+                        dialect,
+                    )
                 )
 
-def check_data_type_mismatches(schema_ddl: str, add_issue_fn) -> None:
+def check_data_type_mismatches(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> None:
     # 12. Financial varchar columns
     FINANCIAL_VARCHAR_COLUMNS = GLOBAL_FINANCIAL_VARCHAR_COLUMNS
     table_sections_12 = parse_ddl_tables(schema_ddl)
     for section, table_name, paren_start, paren_end, col_body in table_sections_12:
-        for col_name in FINANCIAL_VARCHAR_COLUMNS:
+        for col_name in sorted(FINANCIAL_VARCHAR_COLUMNS):
             col_def_match = re.search(
                 rf'\b{re.escape(col_name)}\b\s+(VARCHAR|TEXT|CHARACTER\s+VARYING|CHAR\(\d+\))',
                 col_body, re.IGNORECASE
@@ -536,13 +640,13 @@ def check_data_type_mismatches(schema_ddl: str, add_issue_fn) -> None:
                     issue_type="data_type_mismatch", severity="high", confidence=0.95,
                     reason=f"Column '{col_name}' in '{table_name}' stores monetary values as VARCHAR/TEXT instead of NUMERIC/DECIMAL.",
                     impact="String-stored monetary values cannot be reliably summed, compared, or aggregated; risks precision loss.",
-                    fix=f"ALTER TABLE public.{_q(table_name)} ALTER COLUMN {_q(col_name)} TYPE NUMERIC(15,2) USING ({_q(col_name)}::NUMERIC);"
+                    fix=build_alter_type_numeric_sql(table_name, col_name, schema_name, dialect)
                 )
 
     # 12b. Boolean varchar columns
     BOOLEAN_VARCHAR_COLUMNS = GLOBAL_BOOLEAN_VARCHAR_COLUMNS
     for section, table_name, paren_start, paren_end, col_body in table_sections_12:
-        for col_name in BOOLEAN_VARCHAR_COLUMNS:
+        for col_name in sorted(BOOLEAN_VARCHAR_COLUMNS):
             col_def_match = re.search(
                 rf'\b{re.escape(col_name)}\b\s+(VARCHAR|TEXT|CHARACTER\s+VARYING|CHAR\(\d+\))',
                 col_body, re.IGNORECASE
@@ -553,10 +657,15 @@ def check_data_type_mismatches(schema_ddl: str, add_issue_fn) -> None:
                     issue_type="data_type_mismatch", severity="medium", confidence=0.95,
                     reason=f"Column '{col_name}' in '{table_name}' stores boolean values as VARCHAR/TEXT instead of BOOLEAN.",
                     impact="Allows inconsistent values ('true', 'yes', '1', 'false', 'no', '0') and prevents type-safe querying.",
-                    fix=f"ALTER TABLE public.{_q(table_name)} ALTER COLUMN {_q(col_name)} TYPE BOOLEAN USING (LOWER({_q(col_name)}) IN ('true', 'yes', '1'));"
+                    fix=build_alter_type_boolean_sql(table_name, col_name, schema_name, dialect)
                 )
 
-def check_missing_unique_constraints(schema_ddl: str, add_issue_fn) -> None:
+def check_missing_unique_constraints(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> None:
     MUST_BE_UNIQUE = GLOBAL_MUST_BE_UNIQUE
     table_sections_12 = parse_ddl_tables(schema_ddl)
     unique_cols = set()
@@ -581,7 +690,7 @@ def check_missing_unique_constraints(schema_ddl: str, add_issue_fn) -> None:
             tables_without_pk.add(tbl_name.lower())
 
     for section, table_name, paren_start, paren_end, col_body in table_sections_12:
-        for col_name in MUST_BE_UNIQUE:
+        for col_name in sorted(MUST_BE_UNIQUE):
             if table_name.lower() in tables_without_pk and col_name.endswith('id'):
                 continue
             col_def_match = re.search(rf'\b{re.escape(col_name)}\b\s+\S+', col_body, re.IGNORECASE)
@@ -593,13 +702,19 @@ def check_missing_unique_constraints(schema_ddl: str, add_issue_fn) -> None:
                         issue_type="missing_unique", severity="medium", confidence=0.9,
                         reason=f"Column '{actual_col_name}' in '{table_name}' is a business identifier that should be UNIQUE.",
                         impact=f"Without UNIQUE constraint, duplicate {actual_col_name} values are allowed, breaking business logic.",
-                        fix=f"ALTER TABLE public.{_q(table_name)} ADD CONSTRAINT uq_{table_name.lower()}_{actual_col_name.lower()} UNIQUE ({_q(actual_col_name)});"
+                        fix=build_add_unique_sql(
+                            table_name,
+                            f"uq_{table_name.lower()}_{actual_col_name.lower()}",
+                            [actual_col_name],
+                            schema_name,
+                            dialect,
+                        )
                     )
 
     # 14. Composite unique constraint for likes
     for section, table_name, paren_start, paren_end, col_body in table_sections_12:
         id_cols = []
-        for col_match in re.finditer(r'\b(\w*[Ii]d)\b\s+(?:INTEGER|INT|BIGINT|SMALLINT|SERIAL)', col_body):
+        for col_match in re.finditer(rf'\b(\w*[Ii]d)\b\s+{DDL_INT_TYPES_RE}', col_body):
             col_name = col_match.group(1)
             if col_name.lower() != 'id':
                 id_cols.append(col_name)
@@ -625,11 +740,22 @@ def check_missing_unique_constraints(schema_ddl: str, add_issue_fn) -> None:
                     table=table_name, column=None,
                     issue_type="missing_unique", severity="medium", confidence=0.9,
                     reason=f"Table '{table_name}' should have a composite UNIQUE constraint on ({', '.join(id_cols)}) to prevent duplicate relationships.",
-                    impact=f"Allows duplicate records for the same relationship, compromising data integrity.",
-                    fix=f"ALTER TABLE public.{_q(table_name)} ADD CONSTRAINT uq_{table_name.lower()}_{'_'.join(lowered_id_cols)} UNIQUE ({', '.join(_q(c) for c in id_cols)});"
+                    impact="Allows duplicate records for the same relationship, compromising data integrity.",
+                    fix=build_add_unique_sql(
+                        table_name,
+                        f"uq_{table_name.lower()}_{'_'.join(lowered_id_cols)}",
+                        id_cols,
+                        schema_name,
+                        dialect,
+                    )
                 )
 
-def check_missing_default_timestamps(schema_ddl: str, add_issue_fn) -> None:
+def check_missing_default_timestamps(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> None:
     table_sections_12 = parse_ddl_tables(schema_ddl)
     for section, table_name, paren_start, paren_end, col_body in table_sections_12:
         column_not_null_set = set()
@@ -660,6 +786,8 @@ def check_missing_default_timestamps(schema_ddl: str, add_issue_fn) -> None:
                     table=table_name, column=col_name,
                     issue_type="missing_default", severity="low", confidence=0.85,
                     reason=f"Column '{col_name}' in '{table_name}' represents creation time but has no DEFAULT value constraint.",
-                    impact=f"Requires application layer to supply timestamps on every INSERT; risks null or inconsistent times.",
-                    fix=f"ALTER TABLE public.{_q(table_name)} ALTER COLUMN {_q(col_name)} SET DEFAULT CURRENT_TIMESTAMP;"
+                    impact="Requires application layer to supply timestamps on every INSERT; risks null or inconsistent times.",
+                    fix=build_set_default_sql(
+                        table_name, col_name, current_timestamp(dialect), schema_name, dialect
+                    )
                 )

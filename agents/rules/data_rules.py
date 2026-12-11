@@ -1,27 +1,43 @@
 import re
 import logging
-from agents.rules.parser import parse_ddl_tables
+from agents.rules.parser import get_table_pk, parse_ddl_tables
+from agents.rules.sql_dialect import (
+    build_update_where_pk_sql,
+    dedup_unique_text,
+    pk_lookup_expr,
+    qualify,
+    quote_ident,
+)
 
 logger = logging.getLogger("auditbot.agents.rules.data")
 
-def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
+
+def check_dirty_data(
+    schema_ddl: str,
+    add_issue_fn,
+    schema_name: str | None = None,
+    dialect: str = "postgresql",
+) -> list:
     # -------- Step 1: Build table schema info ----------
     table_not_null = {}
     table_fk_cols = {}
-    
+    table_pks = {}
+
     table_sections = parse_ddl_tables(schema_ddl)
     for section, table_name, paren_start, paren_end, col_body in table_sections:
         t_lower = table_name.lower()
         table_not_null[t_lower] = set()
-        
+        pk_detected = get_table_pk(schema_ddl, table_name)
+        table_pks[t_lower] = pk_detected.lower() if pk_detected else "id"
+
         for line in col_body.split(','):
             line = line.strip()
             if not line or 'PRIMARY' in line.upper() or 'FOREIGN' in line.upper():
                 continue
             parts = line.split()
             if len(parts) >= 2:
-                cn = parts[0].lower()
-                if cn == 'id':
+                cn = parts[0].strip('"').strip('`').lower()
+                if cn == 'id' or cn == table_pks[t_lower]:
                     continue
                 if 'NOT NULL' in line.upper():
                     table_not_null[t_lower].add(cn)
@@ -116,9 +132,10 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
     # -------- Step 3: Build table_ids map ----------
     table_ids = {}
     for tbl, cols, rows in inserts_found:
+        pk_col_name = table_pks.get(tbl, "id")
         id_col = -1
         for ci, c in enumerate(cols):
-            if c == 'id':
+            if c == pk_col_name or (pk_col_name == "id" and c == "id"):
                 id_col = ci
                 break
         if id_col >= 0:
@@ -134,14 +151,17 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
                       "total_amount", "monthlyprice", "totalamount"}
 
     for tbl, cols, rows in inserts_found:
+        pk_col_name = table_pks.get(tbl, "id")
         id_idx = -1
         for ci, c in enumerate(cols):
-            if c == 'id':
+            if c == pk_col_name:
                 id_idx = ci
                 break
 
         for ri, vals in enumerate(rows, 1):
-            row_id = vals[id_idx].strip("'") if id_idx >= 0 and id_idx < len(vals) else str(ri)
+            row_id_raw = vals[id_idx].strip() if id_idx >= 0 and id_idx < len(vals) else str(ri)
+            row_id = row_id_raw.strip("'")
+            pk_literal = row_id_raw if (row_id_raw.startswith("'") or row_id.isdigit()) else f"'{row_id}'"
 
             for ci, cname in enumerate(cols):
                 if ci >= len(vals):
@@ -154,9 +174,9 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
                     add_issue_fn(
                         table=tbl, column=cname,
                         issue_type="dirty_data", severity="high", confidence=1.0,
-                        reason=f"Row id={row_id} has NULL in NOT NULL column '{cname}'.",
+                        reason=f"Row {pk_col_name}={row_id} has NULL in NOT NULL column '{cname}'.",
                         impact="Schema constraint violation.",
-                        fix=f"UPDATE {tbl} SET {cname} = 'Unknown' WHERE id = {row_id};"
+                        fix=build_update_where_pk_sql(tbl, cname, "'Unknown'", pk_col_name, pk_literal, schema_name, dialect)
                     )
 
                 # (b) Orphaned FK reference
@@ -170,12 +190,21 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
                     for cand in [ref_base, ref_base + 's', ref_base + 'es',
                                   ref_base[:-1] + 'ies' if ref_base.endswith('y') else ref_base]:
                         if cand in table_ids and val not in table_ids[cand]:
+                            cand_pk = table_pks.get(cand, "id")
                             add_issue_fn(
                                 table=tbl, column=cname,
                                 issue_type="dirty_data", severity="high", confidence=1.0,
-                                reason=f"Row id={row_id} references non-existent {cname}={val} (not in '{cand}').",
+                                reason=f"Row {pk_col_name}={row_id} references non-existent {cname}={val} (not in '{cand}').",
                                 impact="Orphaned FK reference.",
-                                fix=f"UPDATE {tbl} SET {cname} = (SELECT id FROM {cand} LIMIT 1) WHERE id = {row_id};"
+                                fix=build_update_where_pk_sql(
+                                    tbl,
+                                    cname,
+                                    pk_lookup_expr(cand, cand_pk, schema_name, dialect),
+                                    pk_col_name,
+                                    pk_literal,
+                                    schema_name,
+                                    dialect,
+                                )
                             )
                             break
 
@@ -187,17 +216,17 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
                             add_issue_fn(
                                 table=tbl, column=cname,
                                 issue_type="dirty_data", severity="high", confidence=1.0,
-                                reason=f"Row id={row_id} has negative value '{val}' in '{cname}'.",
+                                reason=f"Row {pk_col_name}={row_id} has negative value '{val}' in '{cname}'.",
                                 impact="Invalid negative financial value.",
-                                fix=f"UPDATE {tbl} SET {cname} = '0' WHERE id = {row_id};"
+                                fix=build_update_where_pk_sql(tbl, cname, "'0'", pk_col_name, pk_literal, schema_name, dialect)
                             )
                     except ValueError:
                         add_issue_fn(
                             table=tbl, column=cname,
                             issue_type="dirty_data", severity="high", confidence=1.0,
-                            reason=f"Row id={row_id} has non-numeric value '{val}' in financial column '{cname}'.",
+                            reason=f"Row {pk_col_name}={row_id} has non-numeric value '{val}' in financial column '{cname}'.",
                             impact="Crashes during financial calculations.",
-                            fix=f"UPDATE {tbl} SET {cname} = '0' WHERE id = {row_id};"
+                            fix=build_update_where_pk_sql(tbl, cname, "'0'", pk_col_name, pk_literal, schema_name, dialect)
                         )
 
                 # (d) Negative stock/quantity etc.
@@ -208,17 +237,17 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
                             add_issue_fn(
                                 table=tbl, column=cname,
                                 issue_type="dirty_data", severity="high", confidence=1.0,
-                                reason=f"Row id={row_id} has negative value '{val}' in '{cname}'.",
+                                reason=f"Row {pk_col_name}={row_id} has negative value '{val}' in '{cname}'.",
                                 impact="Negative count is logically invalid.",
-                                fix=f"UPDATE {tbl} SET {cname} = 0 WHERE id = {row_id};"
+                                fix=build_update_where_pk_sql(tbl, cname, "0", pk_col_name, pk_literal, schema_name, dialect)
                             )
                         elif n == 0 and cname in ('quantity',):
                             add_issue_fn(
                                 table=tbl, column=cname,
                                 issue_type="dirty_data", severity="high", confidence=1.0,
-                                reason=f"Row id={row_id} has zero value in '{cname}'.",
+                                reason=f"Row {pk_col_name}={row_id} has zero value in '{cname}'.",
                                 impact="Zero quantity is invalid for order items.",
-                                fix=f"UPDATE {tbl} SET {cname} = 1 WHERE id = {row_id};"
+                                fix=build_update_where_pk_sql(tbl, cname, "1", pk_col_name, pk_literal, schema_name, dialect)
                             )
                     except ValueError:
                         pass
@@ -229,9 +258,9 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
                         add_issue_fn(
                             table=tbl, column=cname,
                             issue_type="dirty_data", severity="high", confidence=0.95,
-                            reason=f"Row id={row_id} has NULL in business-critical column '{cname}'.",
+                            reason=f"Row {pk_col_name}={row_id} has NULL in business-critical column '{cname}'.",
                             impact="Missing critical data causes application failures.",
-                            fix=f"UPDATE {tbl} SET {cname} = 'Unknown' WHERE id = {row_id};"
+                            fix=build_update_where_pk_sql(tbl, cname, "'Unknown'", pk_col_name, pk_literal, schema_name, dialect)
                         )
 
                 # (f) Status validation
@@ -249,20 +278,21 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
                         add_issue_fn(
                             table=tbl, column=cname,
                             issue_type="dirty_data", severity="high", confidence=0.95,
-                            reason=f"Row id={row_id} has invalid status value '{val}'.",
+                            reason=f"Row {pk_col_name}={row_id} has invalid status value '{val}'.",
                             impact="Breaks business logic and workflow routing.",
-                            fix=f"UPDATE {tbl} SET {cname} = 'pending' WHERE id = {row_id};"
+                            fix=build_update_where_pk_sql(tbl, cname, "'pending'", pk_col_name, pk_literal, schema_name, dialect)
                         )
 
     # -------- Step 5: Duplicate emails check ----------
     reported_set = set()
     for tbl, cols, rows in inserts_found:
+        pk_col_name = table_pks.get(tbl, "id")
         email_idx = -1
         id_idx = -1
         for ci, c in enumerate(cols):
             if c == 'email':
                 email_idx = ci
-            if c == 'id':
+            if c == pk_col_name:
                 id_idx = ci
         if email_idx < 0:
             continue
@@ -273,16 +303,17 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
                 iv = vals[id_idx].strip("'") if id_idx >= 0 and id_idx < len(vals) else ''
                 if ev and ev != 'null':
                     email_map.setdefault(ev, []).append(iv)
-        for em, ids in email_map.items():
+        for em, ids in sorted(email_map.items()):
             if len(ids) >= 2:
                 dup_key = (tbl, "dirty_data", "email", em)
                 if dup_key not in reported_set:
                     reported_set.add(dup_key)
-                    id_list = ", ".join(x for x in ids if x)
-                    fix_sql = (
-                        f"UPDATE {tbl} SET email = email || '_dup_' || id WHERE id IN ({id_list});"
-                        if id_list
-                        else f"UPDATE {tbl} SET email = email || '_dup_' || ctid::text WHERE LOWER(email) = '{em}';"
+                    fix_sql = dedup_unique_text(
+                        tbl,
+                        "email",
+                        schema=schema_name,
+                        dialect=dialect,
+                        pk_col=pk_col_name if id_idx >= 0 else None,
                     )
                     add_issue_fn(
                         table=tbl, column="email",
@@ -294,25 +325,35 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
 
     # -------- Step 6: Empty strings check ----------
     for tbl, cols, rows in inserts_found:
+        pk_col_name = table_pks.get(tbl, "id")
         id_idx = -1
         for ci, c in enumerate(cols):
-            if c == 'id':
+            if c == pk_col_name:
                 id_idx = ci
                 break
+        q_tbl = qualify(tbl, schema_name, dialect)
         for ri, vals in enumerate(rows, 1):
-            row_id = vals[id_idx].strip("'") if id_idx >= 0 and id_idx < len(vals) else str(ri)
+            row_id_raw = vals[id_idx].strip() if id_idx >= 0 and id_idx < len(vals) else str(ri)
+            row_id = row_id_raw.strip("'")
+            pk_literal = row_id_raw if (row_id_raw.startswith("'") or row_id.isdigit()) else f"'{row_id}'"
             for ci, cname in enumerate(cols):
                 if ci < len(vals):
                     rv = vals[ci]
                     if rv.startswith("'") and rv.endswith("'") and len(rv) == 2:
-                        if cname not in ('id', 'phone', 'address', 'notes', 'description'):
-                            where_clause = f"id = {row_id}" if id_idx >= 0 else f"{cname} = ''"
+                        if cname not in ('id', pk_col_name, 'phone', 'address', 'notes', 'description'):
+                            if id_idx >= 0:
+                                fix_empty = build_update_where_pk_sql(
+                                    tbl, cname, "'Unknown'", pk_col_name, pk_literal, schema_name, dialect
+                                )
+                            else:
+                                q_col = quote_ident(cname, dialect)
+                                fix_empty = f"UPDATE {q_tbl} SET {q_col} = 'Unknown' WHERE {q_col} = '';"
                             add_issue_fn(
                                 table=tbl, column=cname,
                                 issue_type="dirty_data", severity="medium", confidence=0.9,
                                 reason=f"Row has empty string in column '{cname}'.",
                                 impact="Empty string may indicate missing data.",
-                                fix=f"UPDATE {tbl} SET {cname} = 'Unknown' WHERE {where_clause};"
+                                fix=fix_empty
                             )
     logger.info(f"[DIRTY-DATA] Completed dirty_data scan for {len(inserts_found)} tables")
     return inserts_found

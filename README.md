@@ -194,6 +194,19 @@ streamlit run ui/app.py --server.port 8501
 ```
 Akses antarmuka melalui peramban di `http://localhost:8501`.
 
+### 5. Keamanan Akses Publik & Cloudflare WAF (Opsional / Deployment Publik)
+AuditBot dirancang tetap mudah diakses untuk demo publik (tanpa login wajib bila `AUDITBOT_ACCESS_TOKEN` tidak disetel), dengan mitigasi berlapis terhadap penyalahgunaan:
+
+1. **Host Allowlist (`DATABASE_URL_ALLOWED_HOSTS`):**
+   Secara default hanya mengizinkan `localhost,127.0.0.1` dan menolak URI `sqlite://` (`ALLOW_SQLITE_URI=false`) agar konektor tidak dapat dimanfaatkan untuk SSRF menuju host LAN internal (`192.168.x.x`) atau cloud metadata (`169.254.169.254`). Tambahkan host secara eksplisit dipisahkan koma bila perlu.
+2. **Mode Demo Read-Only (`PUBLIC_DEMO_MODE=true`):**
+   Menonaktifkan mutasi sensitif pada UI maupun backend (`One-Click Healing`, hapus/rename riwayat sesi, serta tambah/ubah/hapus Custom Rules), sambil tetap memungkinkan pengguna menjalankan diagnosa & simulasi dry-run.
+3. **Cloudflare WAF Rate Limiting (`auditbot.ihxsan.web.id`):**
+   Untuk deployment di balik Cloudflare Tunnel tanpa mengunci halaman:
+   - Buka **Cloudflare Dashboard → Security → WAF → Rate limiting rules**.
+   - Buat rule untuk hostname `auditbot.ihxsan.web.id` (`http.host eq "auditbot.ihxsan.web.id"`), mengecualikan asset statis (`/_stcore/static/*`, `/favicon.ico`).
+   - Tetapkan threshold **60 requests per 1 minute per IP** dengan aksi **Block** (atau *Managed Challenge*) selama **10 minutes** untuk mencegah spam LLM & exhaustion resource.
+
 ---
 
 ## 👥 Tim Pengembang (Para Pencipta Ciptaan)

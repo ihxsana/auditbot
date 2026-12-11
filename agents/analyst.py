@@ -143,7 +143,9 @@ class SchemaAnalystAgent:
     def analyze(self, schema_ddl: str, max_retries: int = 5,
                 custom_rules: list = None,
                 provider_override: str = None,
-                model_override: str = None) -> dict:
+                model_override: str = None,
+                schema_name: str = None,
+                dialect: str = "postgresql") -> dict:
         """
         Runs the schema analysis. Resolves using a hybrid approach:
         1. Calls LLM to get initial issue candidate set.
@@ -207,7 +209,9 @@ class SchemaAnalystAgent:
 
         # Run deterministic rule engine post-processing
         logger.info("Running deterministic rule engine post-processing pass...")
-        final_result = self._post_process_issues(raw_result, schema_ddl)
+        final_result = self._post_process_issues(
+            raw_result, schema_ddl, schema_name=schema_name, dialect=dialect
+        )
 
         # Dynamic recalculation of summary counts
         issues = final_result.get("issues", [])
@@ -506,7 +510,13 @@ class SchemaAnalystAgent:
         """Compatibility wrapper pointing to modular parser."""
         return parse_ddl_tables(schema_ddl)
 
-    def _post_process_issues(self, result: dict, schema_ddl: str) -> dict:
+    def _post_process_issues(
+        self,
+        result: dict,
+        schema_ddl: str,
+        schema_name: str = None,
+        dialect: str = "postgresql",
+    ) -> dict:
         """
         Deterministic safety net that catches issues LLMs consistently miss.
         Calls the modular sub-package rules to perform checks.
@@ -580,22 +590,22 @@ class SchemaAnalystAgent:
                 logger.info(f"Post-process DEDUP blocked: {issue_type} on {table}.{column} (key already exists)")
 
         # Run modular schema and data checks
-        check_naming_violations(schema_ddl, _add_issue)
-        check_duplicate_indexes(schema_ddl, _add_issue)
-        check_missing_indexes_on_lookup(schema_ddl, _add_issue)
-        check_missing_not_null(schema_ddl, _add_issue)
-        check_missing_check_constraints(schema_ddl, _add_issue)
-        check_missing_unique_email(schema_ddl, _add_issue)
-        check_missing_not_null_additional(schema_ddl, _add_issue)
-        check_missing_primary_keys(schema_ddl, _add_issue)
-        check_missing_foreign_keys(schema_ddl, _add_issue)
-        check_missing_indexes_on_fk(schema_ddl, _add_issue)
-        check_data_type_mismatches(schema_ddl, _add_issue)
-        check_missing_unique_constraints(schema_ddl, _add_issue)
-        check_missing_default_timestamps(schema_ddl, _add_issue)
+        check_naming_violations(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
+        check_duplicate_indexes(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
+        check_missing_indexes_on_lookup(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
+        check_missing_not_null(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
+        check_missing_check_constraints(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
+        check_missing_unique_email(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
+        check_missing_not_null_additional(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
+        check_missing_primary_keys(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
+        check_missing_foreign_keys(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
+        check_missing_indexes_on_fk(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
+        check_data_type_mismatches(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
+        check_missing_unique_constraints(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
+        check_missing_default_timestamps(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
         
         # Run dirty data check
-        check_dirty_data(schema_ddl, _add_issue)
+        check_dirty_data(schema_ddl, _add_issue, schema_name=schema_name, dialect=dialect)
 
         # Run consensus voting consensus filter
         has_insert_data = "INSERT INTO" in schema_ddl.upper()

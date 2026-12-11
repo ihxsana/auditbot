@@ -11,6 +11,11 @@ import logging
 from datetime import datetime, timedelta, timezone
 from auditbot.db.meta_db import get_meta_connection
 
+try:
+    from auditbot.utils.security import require_write_access
+except ImportError:
+    from utils.security import require_write_access
+
 logger = logging.getLogger("auditbot.db.repository")
 
 
@@ -145,6 +150,7 @@ class MetaRepository:
 
     def rename_session(self, session_uid: str, new_name: str):
         """Rename a scan session."""
+        require_write_access("rename_session")
         conn = get_meta_connection()
         try:
             conn.execute(
@@ -158,6 +164,7 @@ class MetaRepository:
 
     def delete_session(self, session_uid: str):
         """Delete a scan session and all related data (issues, actions, audit_log)."""
+        require_write_access("delete_session")
         session_id = self.get_session_id(session_uid)
         if not session_id:
             return
@@ -476,6 +483,7 @@ class MetaRepository:
     def save_custom_rule(self, name: str, description: str,
                          rule_text: str, severity: str = "medium") -> int:
         """Save a new custom rule. Returns the rule ID."""
+        require_write_access("save_custom_rule")
         now = _now_iso()
         conn = get_meta_connection()
         try:
@@ -510,6 +518,7 @@ class MetaRepository:
 
     def toggle_custom_rule(self, rule_id: int, enabled: bool):
         """Enable or disable a custom rule."""
+        require_write_access("toggle_custom_rule")
         conn = get_meta_connection()
         try:
             now = _now_iso()
@@ -523,6 +532,7 @@ class MetaRepository:
 
     def delete_custom_rule(self, rule_id: int):
         """Delete a custom rule."""
+        require_write_access("delete_custom_rule")
         conn = get_meta_connection()
         try:
             conn.execute("DELETE FROM custom_rules WHERE id=?", (rule_id,))

@@ -129,6 +129,8 @@ def run_auditbot(
                     custom_rules=custom_rules,
                     provider_override=provider,
                     model_override=model_name,
+                    schema_name=schema_name,
+                    dialect=engine.dialect.name,
                 )
             except RuntimeError as e:
                 log(f"❌ Analyst agent failed: {e}")

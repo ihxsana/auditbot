@@ -1,0 +1,6 @@
+# Forbidden benchmark data literals (B1 anti-overfitting gate)
+# One literal per line; lines starting with '#' are comments.
+SATU JUTA
+1250000
+Rp 1.250.000
+1.250.000,00

@@ -266,7 +266,7 @@ class AuditFixesTests(unittest.TestCase):
         with patch.dict(os.environ, {"PLANNER_USE_LLM": "false"}):
             plan = planner.plan({"issues": issues}, schema_ddl=ddl, schema_name="public", dialect="postgresql")
         sql = plan["actions"][0]["sql"]
-        self.assertIn('SELECT "carrier_id" FROM public."carriers" LIMIT 1', sql)
+        self.assertIn('SELECT "carrier_id" FROM "public"."carriers" LIMIT 1', sql)
         self.assertNotIn("MIN(id)", sql)
 
     # MED-04 & MED-05: IF NOT EXISTS + filters balanced parens
