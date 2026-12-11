@@ -342,7 +342,9 @@ class OptimizationPlannerAgent:
 
                         # 0b. MISSING FOREIGN KEY without orphaned cleanup → prepend orphan cleanup
                         if issue_type == "missing_foreign_key" and "ADD CONSTRAINT" in sql_upper and "FOREIGN KEY" in sql_upper:
-                            if column and table and sql_touches_target and "NOT IN" not in sql_upper and "DELETE" not in sql_upper:
+                            if column and table and sql_touches_target \
+                                    and not re.search(r'\bNOT\s+IN\b', sql_upper) \
+                                    and not re.search(r'\bDELETE\s+FROM\b', sql_upper):
                                 ref_m = re.search(r'REFERENCES\s+(?:(?:\w+|"[^"]+")\.)?(?:"?(\w+)"?)\s*\(', sql, re.IGNORECASE)
                                 if ref_m:
                                     ref_tbl = ref_m.group(1)
@@ -382,9 +384,16 @@ class OptimizationPlannerAgent:
                                 )
                                 is_boolean = "bool" in col_type
                                 
-                                if any(kw in column.lower() for kw in ["id", "_id"]):
+                                # A row whose FK value is NULL cannot be kept once the column
+                                # becomes NOT NULL, so deletion is defensible there. For any
+                                # other column, "id" as a substring is a trap: nidn, paid,
+                                # valid, invalid, middle_name all match and would delete
+                                # legitimate rows. Only exact "id" or a *_id suffix qualifies.
+                                col_low = (column or "").lower()
+                                is_fk_column = col_low == "id" or col_low.endswith("_id")
+                                if is_fk_column:
                                     cleanup = f"DELETE FROM {q_table} WHERE {q_col} IS NULL; "
-                                elif any(kw in column.lower() for kw in ["name", "title", "label"]):
+                                elif any(kw in col_low for kw in ["name", "title", "label"]):
                                     cleanup = f"UPDATE {q_table} SET {q_col} = 'Unknown' WHERE {q_col} IS NULL; "
                                 elif any(kw in column.lower() for kw in ["email"]):
                                     cleanup = f"UPDATE {q_table} SET {q_col} = 'unknown_' || id || '@example.com' WHERE {q_col} IS NULL; "
