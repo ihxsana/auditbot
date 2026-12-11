@@ -197,7 +197,7 @@ class AntiOverfittingAndFailureClassificationTests(unittest.TestCase):
             flagged_vals = sorted(r[0] for r in flagged)
             self.assertEqual(flagged_vals, sorted(messy_values))
 
-            # Verify generic planner cleanup SQL also works on SQLite and preserves valid rows
+            # Planner fallback for data_type_mismatch must NOT emit destructive SET = '0' or regexp_replace
             ddl = "CREATE TABLE invoices (inv_uuid TEXT PRIMARY KEY, total_amount VARCHAR(50));"
             issues = [{
                 "id": "issue_001",
@@ -211,24 +211,219 @@ class AntiOverfittingAndFailureClassificationTests(unittest.TestCase):
             planner = OptimizationPlannerAgent()
             with patch.dict(os.environ, {"PLANNER_USE_LLM": "false"}):
                 plan = planner.plan({"issues": issues}, schema_ddl=ddl, dialect="sqlite")
-            cleanup_sql = plan["actions"][0]["sql"]
-            # Execute the pre-ALTER cleanup UPDATE statement in SQLite
-            first_stmt = cleanup_sql.split(";")[0].strip()
-            self.assertTrue(first_stmt.upper().startswith("UPDATE"))
-            conn.execute(first_stmt)
-            conn.commit()
-
-            remaining_non_numeric = conn.execute(
-                f'SELECT COUNT(*) FROM "invoices" WHERE {cond}'
-            ).fetchone()[0]
-            self.assertEqual(remaining_non_numeric, 0)
-            remaining_values = sorted(
-                r[0]
-                for r in conn.execute('SELECT total_amount FROM "invoices"').fetchall()
-            )
-            self.assertEqual(remaining_values, sorted(valid_values + ["0"] * len(messy_values)))
+            generated_sql = plan["actions"][0]["sql"]
+            self.assertNotIn("SET \"total_amount\" = '0'", generated_sql)
+            self.assertNotIn("regexp_replace", generated_sql.lower())
         finally:
             conn.close()
+
+    def test_wo01_blocks_destructive_regexp_replace_and_preserves_values(self):
+        eng = create_engine("sqlite:///:memory:")
+        try:
+            with eng.begin() as conn:
+                conn.execute(text("CREATE TABLE payments (pid INTEGER PRIMARY KEY, amount TEXT)"))
+                conn.execute(text("INSERT INTO payments VALUES (1, '1e5'), (2, 'SATU JUTA')"))
+            agent = ExecutionAgent(eng)
+            bad_action = {
+                "action_id": "a_bad_rr",
+                "sql": (
+                    "UPDATE payments SET amount = regexp_replace(amount, '[^0-9.\\-]', '', 'g') "
+                    "WHERE amount IS NOT NULL;"
+                ),
+            }
+            res = agent.execute({"actions": [bad_action]})
+            self.assertEqual(res["manual_review_count"], 1)
+            self.assertEqual(res["failed_count"], 1)
+            self.assertEqual(res["results"][0]["status"], "failed_requires_manual")
+            self.assertIn("REGEXP_REPLACE", res["results"][0]["message"])
+
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("PUBLIC_DEMO_MODE", None)
+                real_res = agent.execute_real({"actions": [bad_action]}, {"a_bad_rr"})
+            self.assertEqual(real_res["failed_count"], 1)
+            self.assertEqual(real_res["results"][0]["status"], "failed_requires_manual")
+            # Rows untouched
+            with eng.connect() as conn:
+                rows = conn.execute(text("SELECT amount FROM payments ORDER BY pid")).fetchall()
+            self.assertEqual([r[0] for r in rows], ["1e5", "SATU JUTA"])
+        finally:
+            eng.dispose()
+
+        # Verify against real PostgreSQL when configured: castable values preserve precision; unparseable fail honestly
+        env_path = AUDITBOT_ROOT / ".env"
+        db_url = None
+        if env_path.exists():
+            for line in env_path.read_text(encoding="utf-8").splitlines():
+                if line.startswith("DATABASE_URL="):
+                    db_url = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    break
+        if db_url:
+            try:
+                pg_eng = get_engine(db_url)
+            except Exception:
+                pg_eng = None
+            if pg_eng is not None:
+                try:
+                    with pg_eng.connect() as conn:
+                        with conn.begin() as trans:
+                            conn.execute(text("CREATE TEMP TABLE _wo01_ok (k TEXT, v TEXT)"))
+                            castable = [
+                                ("sci_l", "1e5", 100000),
+                                ("sci_u", "1E5", 100000),
+                                ("sci_dec", "1.5e3", 1500),
+                                ("sci_neg", "-2e-2", -0.02),
+                                ("ws_both", " 1000 ", 1000),
+                                ("plus", "+7", 7),
+                            ]
+                            for k, v, _ in castable:
+                                conn.execute(text("INSERT INTO _wo01_ok VALUES (:k, :v)"), {"k": k, "v": v})
+                            conn.execute(text("ALTER TABLE _wo01_ok ALTER COLUMN v TYPE NUMERIC USING (v::numeric)"))
+                            got = {r[0]: float(r[1]) for r in conn.execute(text("SELECT k, v FROM _wo01_ok")).fetchall()}
+                            for k, _, expected in castable:
+                                self.assertAlmostEqual(got[k], expected)
+                            trans.rollback()
+
+                    pg_agent = ExecutionAgent(pg_eng)
+                    fail_res = pg_agent.execute({
+                        "actions": [{
+                            "action_id": "a_unparseable",
+                            "sql": (
+                                "CREATE TEMP TABLE _wo01_bad (v TEXT); "
+                                "INSERT INTO _wo01_bad VALUES ('1e5'), ('N/A'), ('SATU JUTA'), ('1,250,000.00'); "
+                                "ALTER TABLE _wo01_bad ALTER COLUMN v TYPE NUMERIC USING (v::numeric);"
+                            ),
+                        }]
+                    })
+                    self.assertEqual(fail_res["results"][0]["status"], "failed_requires_manual")
+                    self.assertEqual(fail_res["manual_review_count"], 1)
+                finally:
+                    pg_eng.dispose()
+
+    def test_wo02_non_numeric_condition_consistent_across_dialects(self):
+        cases = [
+            ("1e5", False),
+            ("1E5", False),
+            ("1.5e3", False),
+            ("-2e-2", False),
+            (" 1000 ", False),
+            ("1000 ", False),
+            ("\t42", False),
+            ("+7", False),
+            ("-0.5", False),
+            ("000123", False),
+            (".5", False),
+            ("5.", False),
+            ("N/A", True),
+            ("SATU JUTA", True),
+            ("Rp 1.250.000", True),
+            ("1.250.000,00", True),
+            ("1,250,000.00", True),
+            ("", True),
+            ("1e", True),
+            ("e5", True),
+            ("1.2.3", True),
+            ("1e2e3", True),
+            ("1e2.5", True),
+            ("+", True),
+            (".", True),
+        ]
+
+        # 1. SQLite live execution
+        sconn = sqlite3.connect(":memory:")
+        try:
+            sconn.execute("CREATE TABLE t (idx INTEGER PRIMARY KEY, v TEXT)")
+            for i, (val, _) in enumerate(cases):
+                sconn.execute("INSERT INTO t (idx, v) VALUES (?, ?)", (i, val))
+            sq_cond = sql_dialect.non_numeric_condition("v", "sqlite")
+            sq_dirty = {r[0] for r in sconn.execute(f"SELECT idx FROM t WHERE {sq_cond}").fetchall()}
+        finally:
+            sconn.close()
+
+        # 2. Extract regex from PostgreSQL and MySQL conditions and verify equivalence
+        pg_cond = sql_dialect.non_numeric_condition("v", "postgresql")
+        my_cond = sql_dialect.non_numeric_condition("v", "mysql")
+        pg_pat_m = re.search(r"!~\s*'([^']+)'", pg_cond)
+        my_pat_m = re.search(r"NOT REGEXP\s*'([^']+)'", my_cond)
+        self.assertIsNotNone(pg_pat_m)
+        self.assertIsNotNone(my_pat_m)
+        pg_re = re.compile(pg_pat_m.group(1).replace("[:space:]]", r"\s]"))
+        my_re = re.compile(my_pat_m.group(1).replace(r"\\.", r"\.").replace("[:space:]]", r"\s]"))
+
+        for i, (val, expected_dirty) in enumerate(cases):
+            sq_is_dirty = i in sq_dirty
+            pg_is_dirty = pg_re.match(val) is None
+            my_is_dirty = my_re.match(val) is None
+            self.assertEqual(sq_is_dirty, expected_dirty, f"SQLite mismatch on {val!r}")
+            self.assertEqual(pg_is_dirty, expected_dirty, f"PostgreSQL regex mismatch on {val!r}")
+            self.assertEqual(my_is_dirty, expected_dirty, f"MySQL regex mismatch on {val!r}")
+
+        # 3. Also execute SQL condition on live PostgreSQL if configured
+        env_path = AUDITBOT_ROOT / ".env"
+        db_url = None
+        if env_path.exists():
+            for line in env_path.read_text(encoding="utf-8").splitlines():
+                if line.startswith("DATABASE_URL="):
+                    db_url = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    break
+        if db_url:
+            try:
+                pg_eng = get_engine(db_url)
+            except Exception:
+                pg_eng = None
+            if pg_eng is not None:
+                try:
+                    with pg_eng.connect() as conn:
+                        with conn.begin() as trans:
+                            conn.execute(text("CREATE TEMP TABLE _wo02_t (idx INT, v TEXT)"))
+                            for i, (val, _) in enumerate(cases):
+                                conn.execute(text("INSERT INTO _wo02_t VALUES (:i, :v)"), {"i": i, "v": val})
+                            live_pg_dirty = {
+                                r[0]
+                                for r in conn.execute(text(f"SELECT idx FROM _wo02_t WHERE {pg_cond}")).fetchall()
+                            }
+                            self.assertEqual(live_pg_dirty, sq_dirty)
+                            trans.rollback()
+                finally:
+                    pg_eng.dispose()
+
+    def test_planner_varchar_check_and_scoped_not_null(self):
+        ddl = """
+        CREATE TABLE products (
+            product_id UUID PRIMARY KEY,
+            price VARCHAR(30)
+        );
+        CREATE TABLE orders (
+            order_id UUID PRIMARY KEY,
+            price NUMERIC(12,2) NOT NULL
+        );
+        """
+        issues = [
+            {
+                "id": "i1",
+                "type": "missing_check",
+                "severity": "medium",
+                "table": "products",
+                "column": "price",
+                "suggested_fix": 'ALTER TABLE "billing"."products" ADD CONSTRAINT chk_products_price CHECK ("price" >= 0);',
+            },
+            {
+                "id": "i2",
+                "type": "data_type_mismatch",
+                "severity": "high",
+                "table": "products",
+                "column": "price",
+                "suggested_fix": 'ALTER TABLE "billing"."products" ALTER COLUMN "price" TYPE NUMERIC USING NULLIF("price", \'\')::numeric;',
+            },
+        ]
+        planner = OptimizationPlannerAgent()
+        with patch.dict(os.environ, {"PLANNER_USE_LLM": "false"}):
+            plan = planner.plan({"issues": issues}, schema_ddl=ddl, schema_name="billing", dialect="postgresql")
+        act_by_res = {a["resolves"]: a["sql"] for a in plan["actions"]}
+        # #4 uses CASE guard, and #1b does NOT prepend raw price < 0 on VARCHAR
+        self.assertIn("CASE WHEN NOT", act_by_res["i1"])
+        self.assertNotIn('"price" < 0 OR "price" IS NULL', act_by_res["i1"])
+        # #1c must NOT wrap products.price with COALESCE(..., 0) just because orders.price is NOT NULL
+        self.assertNotIn("COALESCE", act_by_res["i2"])
 
     def test_b3_failure_classification_and_executor_breakdown(self):
         self.assertEqual(
@@ -365,6 +560,22 @@ class PublicAccessMitigationTests(unittest.TestCase):
             ok_qaddr, err_qaddr = validate_db_uri("postgresql://u:p@localhost:5432/app?hostaddr=192.168.1.50")
             self.assertFalse(ok_qaddr)
             self.assertIn("not allowed", err_qaddr.lower())
+
+            # WO-03 & WO-04: case-insensitive query param check + block service/passfile/options host overrides
+            for bad_uri in (
+                "postgresql://u:p@localhost:5433/db?service=apa_saja",
+                "postgresql://u:p@localhost:5433/db?SERVICE=evil",
+                "postgresql://u:p@localhost:5433/db?HOST=169.254.169.254",
+                "postgresql://u:p@localhost:5433/db?HostAddr=192.168.1.50",
+                "postgresql://u:p@localhost:5433/db?options=-c%20host=evil.com",
+                "postgresql://u:p@localhost:5433/db?passfile=/etc/passwd",
+            ):
+                ok_bad, _ = validate_db_uri(bad_uri)
+                self.assertFalse(ok_bad, f"Expected rejection for {bad_uri}")
+                with self.assertRaises(ConnectionError):
+                    get_engine(bad_uri)
+
+            self.assertTrue(validate_db_uri("postgresql://u:p@localhost:5433/db?sslmode=prefer")[0])
 
         with patch.dict(os.environ, {"DATABASE_URL_ALLOWED_HOSTS": "db.internal,10.0.0.5"}):
             self.assertTrue(validate_db_uri("postgresql://u:p@db.internal:5432/app")[0])

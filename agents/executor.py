@@ -47,6 +47,7 @@ _MANUAL_REVIEW_ERROR_MARKERS = (
     "truncated incorrect",
     "data truncated",
     "datatype mismatch",
+    "cannot be cast automatically",
 )
 
 _UNSUPPORTED_DIALECT_ERROR_MARKERS = (
@@ -358,6 +359,21 @@ class ExecutionAgent:
                     "sql": sql,
                     "verification": "static_safety"
                 }
+
+        # Block destructive REGEXP_REPLACE character stripping inside UPDATE
+        # (strips scientific notation like '1e5' -> '15', causing silent corruption).
+        if re.search(r'\bUPDATE\b[\s\S]*?\bREGEXP_REPLACE\s*\(', sql_no_comments, re.IGNORECASE):
+            logger.warning(f"Destructive REGEXP_REPLACE blocked in {action_id}")
+            return {
+                "action_id": action_id,
+                "status": "failed_requires_manual",
+                "message": (
+                    "Blocked destructive REGEXP_REPLACE in UPDATE: stripping characters risks silent "
+                    "numeric corruption (e.g., '1e5' -> '15'). Review and clean non-canonical rows manually."
+                ),
+                "sql": sql,
+                "verification": "static_safety",
+            }
 
         return None  # SQL passed safety check — proceed to dry-run
 

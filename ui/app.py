@@ -627,7 +627,14 @@ if st.session_state.active_module == "Diagnostics":
                         hr = st.session_state.heal_results
                         st.success(f"✅ Previous healing: {hr['success_count']} committed, {hr['failed_count']} failed, {hr['skipped_count']} skipped")
                         for hres in hr.get("results", []):
-                            hicon = {"executed_ok": "✅", "executed_error": "❌", "simulated_error": "❌", "skipped": "⏭️"}.get(hres["status"], "❓")
+                            hicon = {
+                                "executed_ok": "✅",
+                                "executed_error": "❌",
+                                "failed_requires_manual": "🛠️",
+                                "failed_unsupported_dialect": "⚠️",
+                                "simulated_error": "❌",
+                                "skipped": "⏭️",
+                            }.get(hres["status"], "❓")
                             st.markdown(f"{hicon} **{hres['action_id']}** — {hres['message']}")
 
                     if not st.session_state.show_heal_confirm:

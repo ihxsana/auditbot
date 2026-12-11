@@ -61,21 +61,34 @@ def validate_db_uri(uri: str, *, allow_sqlite_override: bool | None = None) -> t
             f"Add '{host}' to DATABASE_URL_ALLOWED_HOSTS to allow it.",
         )
 
-    # Reject libpq query-param host / hostaddr overrides pointing outside allowlist (SSRF defense)
+    # Reject libpq query-param host / hostaddr / service / options overrides outside allowlist (SSRF defense)
     if "*" not in allowed and parsed.query:
-        for param_name in ("host", "hostaddr"):
-            raw_val = parsed.query.get(param_name)
+        for raw_key, raw_val in parsed.query.items():
+            key_low = str(raw_key).strip().lower()
             if not raw_val:
                 continue
             vals = raw_val if isinstance(raw_val, (list, tuple)) else [raw_val]
-            for v in vals:
-                for segment in str(v).split(","):
-                    override_host = segment.strip().lower().strip("[]")
-                    if override_host and override_host not in allowed:
+            if key_low in ("service", "passfile", "pgpassfile"):
+                return (
+                    False,
+                    f"Database query parameter '{raw_key}' is not allowed when host allowlist is enforced.",
+                )
+            if key_low in ("host", "hostaddr"):
+                for v in vals:
+                    for segment in str(v).split(","):
+                        override_host = segment.strip().lower().strip("[]")
+                        if override_host and override_host not in allowed:
+                            return (
+                                False,
+                                f"Database query parameter '{raw_key}={override_host}' is not allowed. "
+                                f"Active DATABASE_URL_ALLOWED_HOSTS: {', '.join(allowed)}.",
+                            )
+            elif key_low == "options":
+                for v in vals:
+                    if re.search(r'\b(?:host|hostaddr|service)\s*=', str(v), re.IGNORECASE):
                         return (
                             False,
-                            f"Database query parameter '{param_name}={override_host}' is not allowed. "
-                            f"Active DATABASE_URL_ALLOWED_HOSTS: {', '.join(allowed)}.",
+                            "Database query parameter 'options' cannot specify host/hostaddr/service.",
                         )
 
     return True, ""

@@ -104,19 +104,38 @@ def regex_not_match(col_expr: str, pattern: str, dialect: str = "postgresql") ->
 
 
 def non_numeric_condition(col_expr: str, dialect: str = "postgresql") -> str:
-    """Return a generic predicate matching NULL or non-numeric string values."""
+    """Return a conservative cross-dialect predicate matching NULL or unparseable numeric strings.
+
+    Matches the canonical numeric grammar accepted by PostgreSQL CAST(... AS numeric):
+    optional leading/trailing whitespace (space/tab/CR/LF), optional sign (+/-),
+    integer/decimal digits, and optional scientific notation exponent ([eE][+-]?[0-9]+).
+    Cast to TEXT/CHAR makes the predicate safe even on already-numeric columns.
+    """
     d = normalize_dialect(dialect)
     if d == "mysql":
-        return f"{col_expr} IS NULL OR {col_expr} NOT REGEXP '^-?[0-9]+(\\\\.[0-9]+)?$'"
-    if d == "sqlite":
-        t = f"TRIM({col_expr})"
         return (
-            f"{col_expr} IS NULL OR {t} = '' OR GLOB('*[^0-9.+-]*', {t}) "
-            f"OR (INSTR({t}, '.') > 0 AND INSTR(SUBSTR({t}, INSTR({t}, '.') + 1), '.') > 0) "
-            f"OR (LENGTH({t}) > 1 AND (INSTR(SUBSTR({t}, 2), '+') > 0 OR INSTR(SUBSTR({t}, 2), '-') > 0)) "
-            f"OR {t} IN ('+', '-', '.', '+.', '-.')"
+            f"({col_expr} IS NULL OR "
+            f"CAST({col_expr} AS CHAR) NOT REGEXP "
+            f"'^[[:space:]]*[+-]?([0-9]+(\\\\.[0-9]*)?|\\\\.[0-9]+)([eE][+-]?[0-9]+)?[[:space:]]*$')"
         )
-    return f"{col_expr} IS NULL OR {col_expr} !~ '^-?[0-9]+(\\.[0-9]+)?$'"
+    if d == "sqlite":
+        ws = "' ' || CHAR(9) || CHAR(10) || CHAR(13)"
+        s = f"LOWER(TRIM(CAST({col_expr} AS TEXT), {ws}))"
+        e_pos = f"INSTR({s}, 'e')"
+        m = f"(CASE WHEN {e_pos} > 0 THEN SUBSTR({s}, 1, {e_pos} - 1) ELSE {s} END)"
+        m_abs = f"(CASE WHEN SUBSTR({m}, 1, 1) IN ('+', '-') THEN SUBSTR({m}, 2) ELSE {m} END)"
+        e = f"SUBSTR({s}, {e_pos} + 1)"
+        e_abs = f"(CASE WHEN SUBSTR({e}, 1, 1) IN ('+', '-') THEN SUBSTR({e}, 2) ELSE {e} END)"
+        m_valid = (
+            f"(LENGTH({m_abs}) > 0 AND {m_abs} != '.' AND NOT GLOB('*[^0-9.]*', {m_abs}) "
+            f"AND NOT (INSTR({m_abs}, '.') > 0 AND INSTR(SUBSTR({m_abs}, INSTR({m_abs}, '.') + 1), '.') > 0))"
+        )
+        e_valid = f"({e_pos} = 0 OR (LENGTH({e_abs}) > 0 AND NOT GLOB('*[^0-9]*', {e_abs})))"
+        return f"({col_expr} IS NULL OR NOT ({m_valid} AND {e_valid}))"
+    return (
+        f"({col_expr} IS NULL OR "
+        f"CAST({col_expr} AS TEXT) !~ '^[[:space:]]*[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][+-]?[0-9]+)?[[:space:]]*$')"
+    )
 
 
 def auto_increment_pk(dialect: str = "postgresql") -> str:

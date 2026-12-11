@@ -58,7 +58,7 @@ Return this exact structure:
 SQL SAFETY RULES:
 - Use IF NOT EXISTS where applicable.
 - Never generate DROP TABLE or TRUNCATE.
-- If an issue requires applying a constraint or changing a data type, ALWAYS clean up dirty data first in the SAME 'sql' string, separated by semicolons.
+- When applying structural constraints (FK, NOT NULL, UNIQUE, valid-range CHECK), clean up violating rows deterministically (or leave ambiguous/non-numeric strings for manual review per rules below) in the SAME 'sql' string, separated by semicolons.
 - IDENTIFIER QUOTING (CRITICAL FOR POSTGRESQL):
   * If a table name or column name has uppercase characters (camelCase, e.g. "billingTransactions", "facultyName", "studentEnrollments"), you MUST quote it with double quotes (e.g. "billingTransactions", "facultyName").
   * Unquoted identifiers in PostgreSQL are automatically folded to lowercase and will fail with 'relation does not exist' or 'column does not exist'.
@@ -73,8 +73,8 @@ SPECIFIC PATTERNS:
    - RIGHT: `UPDATE products SET category_id = (SELECT <pk_col> FROM categories LIMIT 1) WHERE category_id = 99;`
    - This preserves NOT NULL integrity and keeps the data meaningful.
 
-3. DATA TYPE -> NUMERIC: Prepend UPDATE to fix non-numeric data, and drop the existing DEFAULT string value before altering types if present, then re-apply a valid numeric default.
-   Example: `ALTER TABLE <table> ALTER COLUMN <col> DROP DEFAULT; UPDATE <table> SET <col> = '0' WHERE <col> !~ '^-?[0-9]+(\\.[0-9]+)?$'; ALTER TABLE <table> ALTER COLUMN <col> TYPE DECIMAL(15,2) USING <col>::numeric; ALTER TABLE <table> ALTER COLUMN <col> SET DEFAULT 0.00;`
+3. DATA TYPE -> NUMERIC: NEVER use REGEXP_REPLACE to strip characters from numbers (e.g., stripping letters silently corrupts scientific notation '1e5' into '15') and NEVER overwrite unparseable rows with '0'. Drop any incompatible string DEFAULT first if present, convert directly using native cast so castable values ('1e5', '+7', ' 1000 ') preserve their exact values and unparseable values fail safely for manual review, then re-apply a valid numeric default if appropriate.
+   Example: `ALTER TABLE <table> ALTER COLUMN <col> DROP DEFAULT; ALTER TABLE <table> ALTER COLUMN <col> TYPE DECIMAL(15,2) USING (<col>::numeric); ALTER TABLE <table> ALTER COLUMN <col> SET DEFAULT 0.00;`
 
 3. DATA TYPE -> BOOLEAN: Prepend UPDATE to fix invalid booleans, and ALWAYS drop the existing DEFAULT string value before altering types to prevent PG DatatypeMismatch error, then re-apply a valid boolean default.
    Example: `ALTER TABLE <table> ALTER COLUMN <col> DROP DEFAULT; UPDATE <table> SET <col> = 'false' WHERE <col> NOT IN ('true', 'false', '1', '0', 'yes', 'no'); ALTER TABLE <table> ALTER COLUMN <col> TYPE BOOLEAN USING (<col>::boolean); ALTER TABLE <table> ALTER COLUMN <col> SET DEFAULT false;`
@@ -460,16 +460,6 @@ class OptimizationPlannerAgent:
                     f"touch {table}.{column or '*'} (issue {resolved_id})"
                 )
 
-            # 0. DATA TYPE -> NUMERIC without dirty data cleanup → prepend generic cleanup
-            if issue_type == "data_type_mismatch" and any(k in sql_upper for k in ["NUMERIC", "DECIMAL", "REAL"]):
-                if column and table and sql_touches_target \
-                        and "!~" not in sql and "NOT REGEXP" not in sql_upper and "GLOB(" not in sql_upper:
-                    cond = non_numeric_condition(q_col, dialect_low)
-                    cleanup_num = f"UPDATE {q_table} SET {q_col} = '0' WHERE {cond}; "
-                    sql = cleanup_num + sql
-                    sql_upper = sql.upper()
-                    logger.info(f"Safety: Prepended numeric string cleanup to {action['action_id']} for {table}.{column}")
-
             # 0b. MISSING FOREIGN KEY without orphaned cleanup → prepend orphan cleanup
             if issue_type == "missing_foreign_key" and "ADD CONSTRAINT" in sql_upper and "FOREIGN KEY" in sql_upper:
                 if column and table and sql_touches_target \
@@ -552,7 +542,7 @@ class OptimizationPlannerAgent:
                     sql_upper = sql.upper()
                     logger.info(f"Safety: Prepended NULL cleanup to {action['action_id']} for {table}.{column}")
 
-            # 1b. ADD CHECK (col >= 0) without cleanup → normalise offending rows.
+            # 1b. ADD CHECK (col >= 0) without cleanup → normalise offending rows (numeric columns only).
             if "ADD CONSTRAINT" in sql_upper and "CHECK" in sql_upper and "WHERE" not in sql_upper:
                 check_target = re.search(
                     r'ALTER\s+TABLE\s+(?:(?:["`]?\w+["`]?)\.)?["`]?(\w+)["`]?[^;]*?'
@@ -561,26 +551,30 @@ class OptimizationPlannerAgent:
                 )
                 if check_target:
                     chk_table, chk_col = check_target.group(1), check_target.group(2)
-                    q_chk_table = qualify(chk_table, qual_schema, dialect_low)
-                    q_chk_col = quote_ident(chk_col, dialect_low)
-                    cleanup = (
-                        f"UPDATE {q_chk_table} SET {q_chk_col} = 0 "
-                        f"WHERE {q_chk_col} < 0 OR {q_chk_col} IS NULL; "
-                    )
-                    sql = cleanup + sql
-                    sql_upper = sql.upper()
-                    logger.info(
-                        f"Safety: Prepended non-negative cleanup to {action['action_id']} for {chk_table}.{chk_col}"
-                    )
+                    chk_col_type = self.get_column_type(schema_ddl, chk_table, chk_col).lower()
+                    is_chk_varchar = any(kw in chk_col_type for kw in ("varchar", "varying", "char", "text"))
+                    if not is_chk_varchar:
+                        q_chk_table = qualify(chk_table, qual_schema, dialect_low)
+                        q_chk_col = quote_ident(chk_col, dialect_low)
+                        cleanup = (
+                            f"UPDATE {q_chk_table} SET {q_chk_col} = 0 "
+                            f"WHERE {q_chk_col} < 0 OR {q_chk_col} IS NULL; "
+                        )
+                        sql = cleanup + sql
+                        sql_upper = sql.upper()
+                        logger.info(
+                            f"Safety: Prepended non-negative cleanup to {action['action_id']} for {chk_table}.{chk_col}"
+                        )
 
             # 1c. NULLIF(...)::numeric turns unparseable values into NULL. On a
             # NOT NULL column that fails, so wrap it with COALESCE(..., 0).
             if "NULLIF" in sql_upper and "::NUMERIC" in sql_upper \
                     and "COALESCE" not in sql_upper and sql_touches_target:
                 if column and table:
+                    table_body_1c = self._find_table_body(schema_ddl or "", table) or ""
                     not_null_decl = re.search(
-                        rf'(?i)(?<![\w])"?{re.escape(column)}"?\s+[^,\n]*\bNOT\s+NULL\b',
-                        schema_ddl or ""
+                        rf'(?i)(?<![\w])["`]?{re.escape(column)}["`]?\s+[^,\n]*\bNOT\s+NULL\b',
+                        table_body_1c
                     )
                     if not_null_decl:
                         rewritten = re.sub(
@@ -659,10 +653,11 @@ class OptimizationPlannerAgent:
                         if is_varchar:
                             num_cond = non_numeric_condition(q_col, dialect_low)
                             cast_col = cast_numeric(q_col, dialect_low)
+                            safe_num = f"CASE WHEN NOT ({num_cond}) THEN {cast_col} ELSE NULL END"
                             if op == ">":
-                                cleanup = f"UPDATE {q_table} SET {q_col} = '1' WHERE {num_cond} OR {cast_col} <= 0; "
+                                cleanup = f"UPDATE {q_table} SET {q_col} = '1' WHERE {safe_num} <= 0; "
                             else:
-                                cleanup = f"UPDATE {q_table} SET {q_col} = '0' WHERE {num_cond} OR {cast_col} < 0; "
+                                cleanup = f"UPDATE {q_table} SET {q_col} = '0' WHERE {safe_num} < 0; "
                         else:
                             if op == ">":
                                 cleanup = f"UPDATE {q_table} SET {q_col} = 1 WHERE {q_col} <= 0 OR {q_col} IS NULL; "
