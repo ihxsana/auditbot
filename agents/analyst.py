@@ -158,7 +158,20 @@ class SchemaAnalystAgent:
         # Determine architecture target
         use_committee = os.getenv("HYBRID_VOTE_MODE", "committee") == "committee"
 
-        if use_committee:
+        # Long schemas produce truncated LLM output that upstream gateways tend to cut.
+        # Split the LLM call per table group; the deterministic rule engine still runs
+        # on the FULL DDL below, so cross-table detection is preserved.
+        batching_mode = os.getenv("LLM_BATCHING", "auto").lower()
+        max_tables = max(1, int(os.getenv("LLM_BATCH_MAX_TABLES", "5")))
+        table_count = len(parse_ddl_tables(schema_ddl))
+
+        if batching_mode != "off" and table_count > max_tables:
+            logger.info(
+                f"Batching enabled: {table_count} tabel > {max_tables} per batch "
+                f"(mode={batching_mode})"
+            )
+            raw_result = self._batched_analysis(system_prompt, schema_ddl, max_retries, max_tables)
+        elif use_committee:
             logger.info("Using multi-voter committee consensus architecture.")
             raw_result = self._committee_analysis(system_prompt, schema_ddl, max_retries)
         else:
@@ -217,6 +230,141 @@ class SchemaAnalystAgent:
                 logger.info(f"Backoff {backoff}s sebelum percobaan {attempt + 1}/{max_retries}...")
                 time.sleep(backoff)
         return {"issues": [], "summary": {"total": 0, "high": 0, "medium": 0, "low": 0}}
+
+    def _strip_inserts(self, text: str) -> str:
+        """Buang statement INSERT dari potongan DDL.
+
+        ``parse_ddl_tables`` memotong per CREATE TABLE, sehingga tabel terakhir
+        ikut menyerap seluruh INSERT di akhir berkas. Tanpa ini, batch terakhir
+        bisa 35.000+ karakter dan tetap melewati batas upstream.
+        """
+        match = re.search(r'(?i)\bINSERT\s+INTO\b', text)
+        if match:
+            return text[:match.start()].rstrip()
+        return text.rstrip()
+
+    def _schema_overview(self, sections: list) -> str:
+        """Ringkasan lintas tabel agar batch tetap bisa menilai relasi antar tabel."""
+        lines = ["SCHEMA OVERVIEW — every table in this schema:"]
+        for section in sections:
+            lines.append(f"- {section[1]}")
+
+        fks = []
+        for section in sections:
+            table = section[1]
+            body = section[0]
+            seen = set()
+            # Bentuk 1: CONSTRAINT ... FOREIGN KEY(kolom) REFERENCES tabel(kolom)
+            for m in re.finditer(
+                r'FOREIGN\s+KEY\s*\(([^)]*)\)\s*REFERENCES\s+(?:[\w]+\.)?"?(\w+)"?\s*\(([^)]*)\)',
+                body, re.IGNORECASE
+            ):
+                pair = (m.group(1).strip(), m.group(2), m.group(3).strip())
+                if pair not in seen:
+                    seen.add(pair)
+                    fks.append(f"- {table}({pair[0]}) -> {pair[1]}({pair[2]})")
+            # Bentuk 2: inline  kolom TIPE ... REFERENCES tabel(kolom)
+            for m in re.finditer(
+                r'(\w+)[^,()]*?\bREFERENCES\s+(?:[\w]+\.)?"?(\w+)"?\s*\(([^)]*)\)',
+                body, re.IGNORECASE
+            ):
+                pair = (m.group(1).strip(), m.group(2), m.group(3).strip())
+                if pair in seen:
+                    continue
+                seen.add(pair)
+                fks.append(f"- {table}({pair[0]}) -> {pair[1]}({pair[2]})")
+
+        if fks:
+            lines.append("")
+            lines.append("EXISTING FOREIGN KEYS (do not report these as missing):")
+            lines.extend(fks)
+        lines.append("")
+        lines.append(
+            "Only analyse the tables provided in this batch. When judging cross-table "
+            "relations, rely on the overview and existing foreign keys above."
+        )
+        return "\n".join(lines)
+
+    def _batched_analysis(self, system_prompt: str, schema_ddl: str,
+                          max_retries: int, max_tables: int) -> dict:
+        """Analisis per kelompok tabel agar output LLM tidak melebihi batas upstream.
+
+        Deteksi lintas tabel tetap utuh karena rule engine deterministik dijalankan
+        pada DDL lengkap setelah tahap ini.
+        """
+        sections = parse_ddl_tables(schema_ddl)
+        if not sections:
+            logger.warning("Batching: DDL tidak mengandung CREATE TABLE, jatuh ke single analysis.")
+            return self._single_analysis(system_prompt, schema_ddl, max_retries)
+
+        overview = self._schema_overview(sections)
+        batches = [sections[i:i + max_tables] for i in range(0, len(sections), max_tables)]
+        logger.info(f"Batching: {len(sections)} tabel -> {len(batches)} batch (maks {max_tables} tabel/batch)")
+
+        merged: dict[tuple, dict] = {}
+        failed_batches = []
+
+        for index, group in enumerate(batches, start=1):
+            names = [section[1] for section in group]
+            batch_ddl = "\n\n".join(self._strip_inserts(section[0].strip()) for section in group)
+            user_prompt = (
+                f"{overview}\n\n"
+                f"=== TABLES IN THIS BATCH ({len(names)}): {', '.join(names)} ===\n\n"
+                f"{batch_ddl}"
+            )
+
+            parsed = None
+            for attempt in range(1, max_retries + 1):
+                try:
+                    logger.info(f"Batch {index}/{len(batches)} attempt {attempt}/{max_retries} "
+                                f"({len(batch_ddl)} chars): {', '.join(names)}")
+                    response = call_llm(system_prompt=system_prompt, user_content=user_prompt,
+                                        max_tokens=4096)
+                    candidate = safe_parse_json(response)
+                    if candidate and validate_issue_report(candidate):
+                        parsed = candidate
+                        break
+                    logger.warning(f"Batch {index} attempt {attempt}: struktur output tidak valid")
+                except Exception as e:
+                    logger.error(f"Batch {index} attempt {attempt} gagal: {e}")
+                if attempt < max_retries:
+                    backoff = min(2 ** attempt, 20)
+                    logger.info(f"Batch {index} backoff {backoff}s...")
+                    time.sleep(backoff)
+
+            if parsed is None:
+                failed_batches.append(names)
+                logger.error(f"Batch {index}/{len(batches)} GAGAL total: {', '.join(names)}")
+                continue
+
+            count = 0
+            for issue in parsed.get("issues", []):
+                signature = (
+                    str(issue.get("table", "")).lower().replace('"', '').strip(),
+                    str(issue.get("column", "") or "").lower().replace('"', '').strip(),
+                    str(issue.get("type", "")).lower().strip(),
+                )
+                count += 1
+                existing = merged.get(signature)
+                if existing is None or issue.get("confidence", 0) > existing.get("confidence", 0):
+                    merged[signature] = issue
+            logger.info(f"Batch {index}/{len(batches)} selesai: {count} isu "
+                        f"(unik kumulatif: {len(merged)})")
+
+        if failed_batches:
+            logger.error(f"Batching selesai dengan {len(failed_batches)} batch gagal: "
+                         f"{[', '.join(b) for b in failed_batches]}")
+        else:
+            logger.info(f"Batching selesai: {len(batches)} batch OK, {len(merged)} isu unik")
+
+        issues = list(merged.values())
+        return {
+            "issues": issues,
+            "summary": {"total": len(issues), "high": 0, "medium": 0, "low": 0},
+            "_batched": True,
+            "_batch_count": len(batches),
+            "_failed_batches": failed_batches,
+        }
 
     def _committee_analysis(self, system_prompt: str, schema_ddl: str,
                             max_retries: int) -> dict:
