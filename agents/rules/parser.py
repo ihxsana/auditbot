@@ -42,6 +42,10 @@ def parse_ddl_tables(schema_ddl: str) -> list[tuple[str, str, int, int, str]]:
 def get_defined_tables(schema_ddl: str) -> set[str]:
     """Returns a set of lowercase defined table names in the schema."""
     defined_tables = set()
-    for m in re.finditer(r'CREATE\s+TABLE\s+(?:\w+\.)?"?(\w+)"?\s*\(', schema_ddl, re.IGNORECASE):
+    for m in re.finditer(
+        r'CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"?\w+"?\.)?"?(\w+)"?\s*\(',
+        schema_ddl,
+        re.IGNORECASE,
+    ):
         defined_tables.add(m.group(1).lower())
     return defined_tables

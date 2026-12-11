@@ -129,11 +129,12 @@ def get_meta_connection() -> sqlite3.Connection:
     Get a connection to the metadata SQLite database.
     Creates the database file and tables if they don't exist.
     """
-    conn = sqlite3.connect(META_DB_PATH)
+    conn = sqlite3.connect(META_DB_PATH, timeout=30.0)
     conn.row_factory = sqlite3.Row  # Enable dict-like row access
     # NOTE: WAL mode intentionally disabled — writes journal/shm files next to DB
     # which fails under systemd's PrivateTmp or ProtectSystem=strict.
     # Default rollback journal works for single-process auditbot.
+    conn.execute("PRAGMA busy_timeout=30000")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 

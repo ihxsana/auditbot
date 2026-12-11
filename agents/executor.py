@@ -81,9 +81,13 @@ class ExecutionAgent:
                 # SINGLE TRANSACTION FOR ALL ACTIONS
                 with self.engine.connect() as conn:
                     with conn.begin() as trans:
+                        if self.schema_name:
+                            safe_schema = self.schema_name.replace('"', '""')
+                            conn.execute(text(f'SET LOCAL search_path TO "{safe_schema}", public'))
                         for action in actions:
                             sql = action.get("sql", "")
                             action_id = action.get("action_id", "unknown")
+                            sp_name = f"sp_{re.sub(r'[^a-zA-Z0-9_]', '_', str(action_id))}"
 
                             safety_result = self._static_safety_check(sql, action_id)
                             if safety_result:
@@ -95,7 +99,7 @@ class ExecutionAgent:
                             # Execute sequentially within the transaction
                             start = time.time()
                             try:
-                                conn.execute(text(f"SAVEPOINT sp_{action_id}"))
+                                conn.execute(text(f"SAVEPOINT {sp_name}"))
                                 # Execute multi-statement SQL
                                 statements = sqlparse.split(sql)
                                 for stmt in statements:
@@ -105,7 +109,7 @@ class ExecutionAgent:
                                 duration_ms = round((time.time() - start) * 1000)
                                 # KEEP IT! DO NOT ROLLBACK HERE. We want the next action to see this change.
                                 try:
-                                    conn.execute(text(f"RELEASE SAVEPOINT sp_{action_id}"))
+                                    conn.execute(text(f"RELEASE SAVEPOINT {sp_name}"))
                                 except Exception:
                                     pass
                                 
@@ -122,7 +126,7 @@ class ExecutionAgent:
                                 duration_ms = round((time.time() - start) * 1000)
                                 # Rollback ONLY this failed action! The transaction stays alive.
                                 try:
-                                    conn.execute(text(f"ROLLBACK TO SAVEPOINT sp_{action_id}"))
+                                    conn.execute(text(f"ROLLBACK TO SAVEPOINT {sp_name}"))
                                 except Exception:
                                     pass
                                 error_msg = str(exec_err).split('\n')[0]
@@ -200,9 +204,31 @@ class ExecutionAgent:
                 "verification": "static_safety"
             }
 
+        # Reject comment-only SQL (e.g., "-- No SQL")
+        sql_no_comments = re.sub(r'/\*[\s\S]*?\*/', '', sql)
+        sql_no_comments = re.sub(r'--[^\n]*', '', sql_no_comments).strip()
+        if not sql_no_comments:
+            return {
+                "action_id": action_id,
+                "status": "simulated_error",
+                "message": "SQL contains only comments and no executable statement.",
+                "sql": sql,
+                "verification": "static_safety"
+            }
+
+        # Reject unresolved rule placeholders
+        if re.search(r'<(?:default|valid_id|unique|row_id)>', sql_no_comments, re.IGNORECASE):
+            return {
+                "action_id": action_id,
+                "status": "simulated_error",
+                "message": "SQL contains unresolved placeholder tokens.",
+                "sql": sql,
+                "verification": "static_safety"
+            }
+
         # Syntax check via sqlparse
         try:
-            parsed = sqlparse.parse(sql)
+            parsed = sqlparse.parse(sql_no_comments)
             if not parsed or not parsed[0].tokens:
                 return {
                     "action_id": action_id,
@@ -220,20 +246,20 @@ class ExecutionAgent:
                 "verification": "static_safety"
             }
 
-        # Block destructive operations
-        dangerous_keywords = [
-            "DROP TABLE", "DROP DATABASE", "DROP SCHEMA",
-            "TRUNCATE"
-            # NOTE: "DELETE FROM" and "UPDATE" are allowed for auto-healing dirty data
+        # Block destructive operations (whitespace/newline tolerant)
+        dangerous_patterns = [
+            ("DROP TABLE", r'\bDROP\s+TABLE\b'),
+            ("DROP DATABASE", r'\bDROP\s+DATABASE\b'),
+            ("DROP SCHEMA", r'\bDROP\s+SCHEMA\b'),
+            ("TRUNCATE", r'\bTRUNCATE\b'),
         ]
-        sql_upper = sql.upper()
-        for kw in dangerous_keywords:
-            if kw in sql_upper:
-                logger.warning(f"DANGEROUS SQL detected in {action_id}: contains '{kw}'")
+        for label, pat in dangerous_patterns:
+            if re.search(pat, sql_no_comments, re.IGNORECASE):
+                logger.warning(f"DANGEROUS SQL detected in {action_id}: contains '{label}'")
                 return {
                     "action_id": action_id,
                     "status": "simulated_error",
-                    "message": f"SQL contains dangerous operation: {kw}. Rejected.",
+                    "message": f"SQL contains dangerous operation: {label}. Rejected.",
                     "sql": sql,
                     "verification": "static_safety"
                 }
@@ -257,7 +283,7 @@ class ExecutionAgent:
         for action in actions:
             sql = action.get("sql", "")
             refs = re.findall(
-                r'(?:ON|TABLE|INTO|FROM|REFERENCES)\s+(?:`)?(?:\w+\.)?([\w]+)(?:`)?',
+                r'(?:ON|TABLE|INTO|FROM|REFERENCES|UPDATE|JOIN)\s+(?:["`]?(?:\w+)["`]?\.)?["`]?([\w]+)["`]?',
                 sql, re.IGNORECASE
             )
             for ref in refs:
@@ -377,7 +403,8 @@ class ExecutionAgent:
     def _rewrite_sql_for_sandbox(self, sql: str) -> str:
         """
         Rewrite SQL to point table references to the sandbox schema.
-        Handles both schema-qualified (public.users) and bare (users) references.
+        Handles both schema-qualified (public.users) and bare (users) references,
+        including UPDATE and JOIN clauses.
         """
         result = sql
 
@@ -398,20 +425,19 @@ class ExecutionAgent:
                 flags=re.IGNORECASE
             )
 
-        # Step 2: For bare (unqualified) table names, prefix with sandbox
-        # Only do this for known table names after SQL keywords
-        for table in self.existing_tables:
+        # Step 2: For bare (unqualified) table names, prefix with sandbox.
+        # Sort longest-first and enforce word boundary so 'user' doesn't corrupt 'users'.
+        for table in sorted(self.existing_tables, key=len, reverse=True):
             if self.dialect in ("mysql", "mariadb"):
-                # Match table name after SQL keywords, not already qualified
                 result = re.sub(
-                    rf'((?:ON|TABLE|INTO|FROM|REFERENCES)\s+)(?!`?{re.escape(SANDBOX_SCHEMA)}`?\.)`?({re.escape(table)})`?',
+                    rf'((?:ON|TABLE|INTO|FROM|REFERENCES|UPDATE|JOIN)\s+)(?!`?{re.escape(SANDBOX_SCHEMA)}`?\.)`?({re.escape(table)})`?(?![\w])',
                     rf'\1`{SANDBOX_SCHEMA}`.`{table}`',
                     result,
                     flags=re.IGNORECASE
                 )
             else:
                 result = re.sub(
-                    rf'((?:ON|TABLE|INTO|FROM|REFERENCES)\s+)(?!{re.escape(SANDBOX_SCHEMA)}\.)"?({re.escape(table)})"?',
+                    rf'((?:ON|TABLE|INTO|FROM|REFERENCES|UPDATE|JOIN)\s+)(?!"?{re.escape(SANDBOX_SCHEMA)}"?\.)"?({re.escape(table)})"?(?![\w])',
                     rf'\1"{SANDBOX_SCHEMA}"."{table}"',
                     result,
                     flags=re.IGNORECASE
@@ -428,8 +454,22 @@ class ExecutionAgent:
         start = time.time()
         sandbox_sql = self._rewrite_sql_for_sandbox(sql)
 
+        # Defense-in-depth: refuse to run if live schema prefix remains after rewrite
+        if self.schema_name and self.schema_name != SANDBOX_SCHEMA:
+            if re.search(rf'(?:["`]?{re.escape(self.schema_name)}["`]?)\.', sandbox_sql, re.IGNORECASE):
+                return {
+                    "action_id": action_id,
+                    "status": "simulated_error",
+                    "message": "Sandbox rewrite guard blocked live-schema reference.",
+                    "sql": sql,
+                    "verification": "shadow_schema",
+                    "duration_ms": round((time.time() - start) * 1000)
+                }
+
         try:
             with self.engine.connect() as conn:
+                if self.dialect in ("mysql", "mariadb"):
+                    conn.execute(text(f"USE `{SANDBOX_SCHEMA}`"))
                 statements = sqlparse.split(sandbox_sql)
                 for stmt in statements:
                     if stmt.strip():
@@ -585,6 +625,9 @@ class ExecutionAgent:
             start = time.time()
             try:
                 with self.engine.connect() as conn:
+                    if self.dialect == "postgresql" and self.schema_name:
+                        safe_schema = self.schema_name.replace('"', '""')
+                        conn.execute(text(f'SET LOCAL search_path TO "{safe_schema}", public'))
                     statements = sqlparse.split(sql)
                     for stmt in statements:
                         if stmt.strip():

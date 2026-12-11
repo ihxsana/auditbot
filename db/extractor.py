@@ -93,7 +93,12 @@ def extract_schema(engine: Engine, schema_name: str = None) -> dict:
                 index_count += len(indexes)
                 for idx in indexes:
                     idx_name = idx.get("name", "unnamed")
-                    idx_cols = ", ".join(idx.get("column_names", []))
+                    raw_cols = idx.get("column_names") or []
+                    clean_cols = [c for c in raw_cols if c]
+                    if not clean_cols:
+                        # Expression index (e.g. LOWER(email)) returns [None] in SQLAlchemy
+                        continue
+                    idx_cols = ", ".join(clean_cols)
                     unique = "UNIQUE " if idx.get("unique", False) else ""
                     schema_prefix = f"{schema_name}." if schema_name else ""
                     index_lines.append(

@@ -1,60 +1,70 @@
-import os
 import re
 import logging
+from agents.rules.parser import parse_ddl_tables
 
 logger = logging.getLogger("auditbot.agents.rules.filters")
+
+
+def _safe_issue_num(iss: dict) -> int:
+    iss_id = str(iss.get("id") or "")
+    if not iss_id.startswith("issue_"):
+        return 0
+    suffix = iss_id[len("issue_"):]
+    try:
+        return int(suffix)
+    except ValueError:
+        return 0
+
 
 def apply_committee_voting(
     issues: list[dict],
     llm_initial_keys: set[tuple[str, str, str]],
     rule_intended_keys: set[tuple[str, str, str]],
-    llm_issue_count_for_voting: int
+    llm_issue_count_for_voting: int,
+    has_insert_data: bool = True,
 ) -> list[dict]:
     """
     Applies consensus filtering on LLM detections and rule injections.
     Filters out low-confidence or over-flagged issues.
     """
-    RULE_DOMINANT_TYPES = {
-        "naming_violation", "missing_primary_key", "duplicate_index",
-        "missing_foreign_key", "data_type_mismatch", "missing_check",
-        "missing_unique", "missing_default", "missing_not_null",
-        "missing_index"
-    }
-
-    type_count_per_table = {}
-    for iss in issues:
-        key = (iss.get("table", "").lower(), iss.get("type", "").lower())
-        type_count_per_table[key] = type_count_per_table.get(key, 0) + 1
-
     before_vote = len(issues)
     filtered_issues = []
     dropped_count = 0
-    
-    # 1. Separate dirty_data: Keep only rule-origin ones, drop LLM-origin dirty_data
-    # Rule issues have id > llm_issue_count_for_voting (set before rules ran)
+
+    # 1. Separate dirty_data:
+    # When DDL contains INSERT statements, deterministic data_rules covers dirty_data 100%,
+    # so drop LLM-origin dirty_data. On live DB scans without INSERT INTO in extracted DDL,
+    # retain LLM dirty_data candidates if deterministic rules found none.
     dirty_data_rules = []
+    dirty_data_llm = []
     for iss in issues:
-        itype = iss.get("type", "").lower()
+        itype = (iss.get("type") or "").lower()
         if itype != "dirty_data":
             continue
-        iss_id = iss.get("id", "")
-        iss_num = int(iss_id.replace("issue_", "")) if iss_id.startswith("issue_") else 0
-        if iss_num > llm_issue_count_for_voting:
+        is_rule = iss.get("_origin") == "rule" or _safe_issue_num(iss) > llm_issue_count_for_voting
+        if is_rule:
             dirty_data_rules.append(iss)
         else:
-            dropped_count += 1
-    
+            dirty_data_llm.append(iss)
+
     filtered_issues.extend(dirty_data_rules)
+    if not has_insert_data and not dirty_data_rules:
+        filtered_issues.extend(dirty_data_llm)
+    else:
+        dropped_count += len(dirty_data_llm)
     
     # 2. Process all non-dirty_data issues with standard voting
     for iss in issues:
-        itype = iss.get("type", "").lower()
+        itype = (iss.get("type") or "").lower()
         if itype == "dirty_data":
             continue
-        table = iss.get("table", "").lower().replace('"', '')
-        column = (iss.get("column", "") or "").lower().replace('"', '')
+        table = (iss.get("table") or "").lower().replace('"', '')
+        column = (iss.get("column") or "").lower().replace('"', '')
         key = (table, column, itype)
-        conf = float(iss.get("confidence", 0.0))
+        try:
+            conf = float(iss.get("confidence", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            conf = 0.0
         
         # Heuristic 1: Filter out low-confidence LLM-only missing_not_null
         if itype == "missing_not_null" and key in llm_initial_keys and key not in rule_intended_keys:
@@ -120,54 +130,51 @@ def apply_committee_voting(
 def apply_ddl_aware_validation(issues: list[dict], schema_ddl: str, type_count_per_table: dict) -> list[dict]:
     """
     DDL-Aware Validation Pass.
-    Checks physical DDL layout to prune false positives.
+    Checks physical DDL layout using balanced-paren table parsing to prune false positives.
     """
-    # 1. Parse column types from DDL
-    ddl_col_types = {}
-    for ts in re.findall(r'CREATE\s+TABLE\s+(?:\w+\.)?(\w+)\s*\(([^)]+)\)', schema_ddl, re.IGNORECASE):
-        tbl = ts[0].lower()
-        body = ts[1]
-        for col_def in re.finditer(
-            r'\b(\w+)\s+(SERIAL|INT|INTEGER|BIGINT|SMALLINT|VARCHAR\(?\d*\)?'
-            r'|TEXT|BOOLEAN|FLOAT|DOUBLE|NUMERIC\(?\d*(?:,\d+)?\)?'
-            r'|DECIMAL\(?\d*(?:,\d+)?\)?|CHAR\(?\d*\)?|CHARACTER|TIMESTAMP'
-            r'|DATE|TIMESTAMPTZ|DATETIME)',
-            body, re.IGNORECASE
-        ):
-            col = col_def.group(1).lower()
-            ctype = col_def.group(2).upper().split("(")[0]
-            ddl_col_types[(tbl, col)] = ctype
+    parsed_tables = parse_ddl_tables(schema_ddl)
 
-    # 2. Extract explicit FK declarations
+    # 1. Extract explicit FK declarations and PK presence per table
     fk_columns = set()
-    for ts in re.findall(r'CREATE\s+TABLE\s+(?:\w+\.)?(\w+)\s*\(([^)]+)\)', schema_ddl, re.IGNORECASE):
-        tbl = ts[0].lower()
-        body = ts[1]
+    tables_with_pk = set()
+    table_bodies: dict[str, str] = {}
+
+    for _section, tbl_raw, _ps, _pe, body in parsed_tables:
+        tbl = tbl_raw.lower()
+        table_bodies[tbl] = body
+        if re.search(r'\bPRIMARY\s+KEY\b', body, re.IGNORECASE):
+            tables_with_pk.add(tbl)
         for fk_match in re.finditer(
-            r'FOREIGN\s+KEY\s*\((\w+)\)\s*REFERENCES\s+(?:\w+\.)?(\w+)',
+            r'FOREIGN\s+KEY\s*\(\s*"?(\w+)"?\s*\)\s*REFERENCES\s+(?:"?\w+"?\.)?"?(\w+)"?',
             body, re.IGNORECASE
         ):
-            fk_col = fk_match.group(1).lower()
-            fk_columns.add((tbl, fk_col))
+            fk_columns.add((tbl, fk_match.group(1).lower()))
+        for inline_fk in re.finditer(
+            r'(?:^|,)\s*"?(\w+)"?\s+[^,()]*?\bREFERENCES\s+(?:"?\w+"?\.)?"?(\w+)"?',
+            body, re.IGNORECASE | re.MULTILINE
+        ):
+            col_cand = inline_fk.group(1).lower()
+            if col_cand not in ("constraint", "foreign"):
+                fk_columns.add((tbl, col_cand))
 
     for alter_fk in re.finditer(
-        r'ALTER\s+TABLE\s+(?:\w+\.)?(\w+)\s+ADD\s+(?:CONSTRAINT\s+\w+\s+)?'
-        r'FOREIGN\s+KEY\s*\((\w+)\)',
+        r'ALTER\s+TABLE\s+(?:"?\w+"?\.)?"?(\w+)"?\s+ADD\s+(?:CONSTRAINT\s+"?\w+"?\s+)?'
+        r'FOREIGN\s+KEY\s*\(\s*"?(\w+)"?\s*\)',
         schema_ddl, re.IGNORECASE
     ):
         fk_columns.add((alter_fk.group(1).lower(), alter_fk.group(2).lower()))
 
-    # 3. Filter issues
+    # 2. Filter issues
     ddl_dropped = 0
     validated_issues = []
-    
+
     for iss in issues:
-        itype = iss.get("type", "").lower()
-        tbl = iss.get("table", "").lower()
-        col = (iss.get("column", "") or "").lower()
-        
+        itype = (iss.get("type") or "").lower()
+        tbl = (iss.get("table") or "").lower().replace('"', '')
+        col = (iss.get("column") or "").lower().replace('"', '')
+
         dropped = False
-        
+
         # Surgical Exclusions for ECOMMERCE/HOSPITAL
         MISSING_INDEX_DIMENSION_EXCLUDE = {
             ("products", "category_id"),
@@ -184,59 +191,31 @@ def apply_ddl_aware_validation(issues: list[dict], schema_ddl: str, type_count_p
                 ddl_dropped += 1
                 logger.info(f"[DDL-AWARE] Drop missing_index on {tbl}.{col} — dimension FK exclusion")
 
-        # Explicit FK + PK constraint index suppression
+        # Explicit FK + PK constraint index suppression (per-table, not global)
         if itype == "missing_index" and col and not dropped:
-            has_explicit_fk = bool(re.search(
-                rf'FOREIGN\s+KEY\s*\(\s*{re.escape(col)}\s*\)',
-                schema_ddl, re.IGNORECASE
-            ))
+            has_explicit_fk = (tbl, col) in fk_columns
             if has_explicit_fk and col not in ("email",):
-                table_has_pk = bool(re.search(
-                    rf'CREATE\s+TABLE\s+(?:\w+\.)?{re.escape(tbl)}[^;]*\bPRIMARY\s+KEY\b',
-                    schema_ddl, re.IGNORECASE | re.DOTALL
-                ))
+                table_has_pk = tbl in tables_with_pk
                 if table_has_pk:
                     dropped = True
                     ddl_dropped += 1
                     logger.info(f"[DDL-AWARE] Drop missing_index on {tbl}.{col} — explicit FK + PK")
 
-        # Supress missing_index on bare bridge tables
+        # Suppress missing_index on bare bridge tables
         if itype == "missing_index" and col and not dropped:
             table_pk_missing = (tbl, "missing_primary_key") in type_count_per_table
             if table_pk_missing and (col.endswith('_id') or (col.endswith('id') and col.lower() != 'id')):
-                tbl_has_not_null = False
-                for ts_section in re.split(r'(?=CREATE\s+TABLE\s)', schema_ddl, flags=re.IGNORECASE):
-                    ts_header = re.match(r'CREATE\s+TABLE\s+(?:\w+\.)?' + re.escape(tbl) + r'\s*\(', ts_section.strip(), re.IGNORECASE)
-                    if not ts_header:
-                        continue
-                    paren_start = ts_section.find('(')
-                    if paren_start == -1:
-                        continue
-                    depth = 0
-                    paren_end = -1
-                    for ci, ch in enumerate(ts_section[paren_start:], start=paren_start):
-                        if ch == '(':
-                            depth += 1
-                        elif ch == ')':
-                            depth -= 1
-                            if depth == 0:
-                                paren_end = ci
-                                break
-                    if paren_end == -1:
-                        continue
-                    body = ts_section[paren_start+1:paren_end]
-                    if 'NOT NULL' in body.upper() or 'DEFAULT' in body.upper():
-                        tbl_has_not_null = True
-                        break
+                body = table_bodies.get(tbl, "")
+                tbl_has_not_null = ('NOT NULL' in body.upper() or 'DEFAULT' in body.upper())
                 if not tbl_has_not_null:
                     dropped = True
                     ddl_dropped += 1
                     logger.info(f"[DDL-AWARE] Drop missing_index on {tbl}.{col} — bare bridge table")
 
-        # Suppress missing_index on non-FK columns
+        # Suppress missing_index on non-FK / non-lookup columns
         if itype == "missing_index" and not dropped:
             is_fk = (tbl, col) in fk_columns
-            is_lookup = col in ("email",)
+            is_lookup = col in ("email", "nim", "nidn")
             if not is_fk and not is_lookup:
                 is_fk_like = col.endswith('_id') or (col.endswith('id') and col.lower() != 'id')
                 if not is_fk_like:

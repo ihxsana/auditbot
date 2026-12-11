@@ -82,14 +82,14 @@ def check_naming_violations(schema_ddl: str, add_issue_fn) -> None:
 
 def check_duplicate_indexes(schema_ddl: str, add_issue_fn) -> None:
     index_pattern = re.compile(
-        r'CREATE\s+INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)\s+ON\s+(?:\w+\.)?(\w+)\s*\(([^)]+)\)',
+        r'CREATE\s+INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?\s+ON\s+(?:"?\w+"?\.)?"?(\w+)"?\s*\(([^)]+)\)',
         re.IGNORECASE
     )
     index_map = {}
     for idx_match in index_pattern.finditer(schema_ddl):
         idx_name = idx_match.group(1)
         idx_table = idx_match.group(2)
-        idx_cols = idx_match.group(3).strip()
+        idx_cols = ", ".join(c.strip().strip('"') for c in idx_match.group(3).split(','))
         key = (idx_table, idx_cols)
         index_map.setdefault(key, []).append(idx_name)
 
@@ -117,7 +117,7 @@ def check_missing_indexes_on_lookup(schema_ddl: str, add_issue_fn) -> None:
                 logger.info(f"[S3] Skip email index for '{table_name}' — has NIM/NIP (secondary lookup)")
                 continue
             has_email_index = bool(re.search(
-                rf'CREATE\s+INDEX\s+.*?\bON\s+(?:\w+\.)?{re.escape(table_name)}\s*\(\s*email\s*\)',
+                rf'CREATE\s+INDEX\s+.*?\bON\s+(?:"?\w+"?\.)?"?{re.escape(table_name)}"?\s*\(\s*"?email"?\s*\)',
                 schema_ddl, re.IGNORECASE
             ))
             if not has_email_index:
@@ -353,7 +353,6 @@ def check_missing_foreign_keys(schema_ddl: str, add_issue_fn) -> None:
             
             candidates = [
                 base, base + 's', base + 'es',
-                base + 'ies' if base.endswith('y') else base[:-1] + 'ies',
             ]
             if base.endswith('y') and len(base) > 1:
                 candidates.append(base[:-1] + 'ies')
@@ -401,7 +400,7 @@ def check_missing_foreign_keys(schema_ddl: str, add_issue_fn) -> None:
                 table=table_name, column=col_name_raw,
                 issue_type="missing_foreign_key", severity="medium", confidence=0.95,
                 reason=f"Column '{col_name_raw}' in '{table_name}' appears to reference '{ref_table}' but has no FOREIGN KEY constraint.",
-                impact="Without a FK constraint, orphaned '{col_name_raw}' values can accumulate, breaking referential integrity.",
+                impact=f"Without a FK constraint, orphaned '{col_name_raw}' values can accumulate, breaking referential integrity.",
                 fix=f"ALTER TABLE public.{_q(table_name)} ADD CONSTRAINT fk_{table_name.lower()}_{col_name_lower} FOREIGN KEY ({_q(col_name_raw)}) REFERENCES public.{_q(ref_table)}(id);"
             )
 
@@ -409,11 +408,11 @@ def check_missing_indexes_on_fk(schema_ddl: str, add_issue_fn) -> None:
     defined_tables = get_defined_tables(schema_ddl)
     defined_indexes = set()
     for idx_match in re.finditer(
-        r'CREATE\s+(?:UNIQUE\s+)?INDEX\s+\S+\s+ON\s+(?:\w+\.)?(\w+)\s*\(([^)]+)\)',
+        r'CREATE\s+(?:UNIQUE\s+)?INDEX\s+\S+\s+ON\s+(?:"?\w+"?\.)?"?(\w+)"?\s*\(([^)]+)\)',
         schema_ddl, re.IGNORECASE
     ):
         idx_table = idx_match.group(1).lower()
-        idx_cols = [c.strip().lower() for c in idx_match.group(2).split(',')]
+        idx_cols = [c.strip().strip('"').lower() for c in idx_match.group(2).split(',')]
         for c in idx_cols:
             defined_indexes.add((idx_table, c))
 
@@ -569,11 +568,11 @@ def check_missing_unique_constraints(schema_ddl: str, add_issue_fn) -> None:
                 unique_cols.add((table_name.lower(), uc.strip().lower()))
                 
     for idx_match in re.finditer(
-        r'CREATE\s+UNIQUE\s+INDEX\s+\S+\s+ON\s+(?:\w+\.)?(\w+)\s*\(([^)]+)\)',
+        r'CREATE\s+UNIQUE\s+INDEX\s+\S+\s+ON\s+(?:"?\w+"?\.)?"?(\w+)"?\s*\(([^)]+)\)',
         schema_ddl, re.IGNORECASE
     ):
         for c in idx_match.group(2).split(','):
-            unique_cols.add((idx_match.group(1).lower(), c.strip().lower()))
+            unique_cols.add((idx_match.group(1).lower(), c.strip().strip('"').lower()))
 
     # Build set of tables that have NO primary key (bridge tables)
     tables_without_pk = set()
@@ -614,10 +613,10 @@ def check_missing_unique_constraints(schema_ddl: str, add_issue_fn) -> None:
                     has_composite_unique = True
             
             for idx_match in re.finditer(
-                r'CREATE\s+UNIQUE\s+INDEX\s+\S+\s+ON\s+(?:\w+\.)?(' + re.escape(table_name) + r')\s*\(([^)]+)\)',
+                r'CREATE\s+UNIQUE\s+INDEX\s+\S+\s+ON\s+(?:"?\w+"?\.)?"?(' + re.escape(table_name) + r')"?\s*\(([^)]+)\)',
                 schema_ddl, re.IGNORECASE
             ):
-                idx_parts = [p.strip().lower() for p in idx_match.group(2).split(',')]
+                idx_parts = [p.strip().strip('"').lower() for p in idx_match.group(2).split(',')]
                 if all(p in idx_parts for p in lowered_id_cols):
                     has_composite_unique = True
             

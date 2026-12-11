@@ -35,7 +35,7 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
     i = 0
     while i < len(lines):
         line = lines[i].strip()
-        m = re.match(r'INSERT\s+INTO\s+(?:\w+\.)?(\w+)\s*\(', line, re.IGNORECASE)
+        m = re.match(r'INSERT\s+INTO\s+(?:"?\w+"?\.)?"?(\w+)"?\s*\(', line, re.IGNORECASE)
         if not m:
             i += 1
             continue
@@ -56,17 +56,32 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
             i += 1
             continue
         cols_str = line[paren_start+1:paren_end]
-        cols = [c.strip().lower() for c in cols_str.split(',')]
+        cols = [c.strip().strip('"').lower() for c in cols_str.split(',')]
 
-        # Collect VALUES rows until semicolon
+        # Support both single-line INSERT ... VALUES (...); and multi-line VALUES blocks
+        rest_of_line = line[paren_end + 1:].strip()
         vals_block_lines = []
-        i += 1
-        while i < len(lines) and ';' not in lines[i]:
-            vals_block_lines.append(lines[i])
+        if rest_of_line:
+            if ';' in rest_of_line:
+                vals_block_lines.append(rest_of_line.split(';', 1)[0])
+                i += 1
+            else:
+                vals_block_lines.append(rest_of_line)
+                i += 1
+                while i < len(lines) and ';' not in lines[i]:
+                    vals_block_lines.append(lines[i])
+                    i += 1
+                if i < len(lines):
+                    vals_block_lines.append(lines[i].split(';', 1)[0])
+                i += 1
+        else:
             i += 1
-        if i < len(lines):
-            vals_block_lines.append(lines[i].split(';')[0])
-        i += 1
+            while i < len(lines) and ';' not in lines[i]:
+                vals_block_lines.append(lines[i])
+                i += 1
+            if i < len(lines):
+                vals_block_lines.append(lines[i].split(';', 1)[0])
+            i += 1
 
         full_vals_block = ' '.join(l.strip() for l in vals_block_lines if l.strip())
         full_vals_block = re.sub(r'^VALUES\s*', '', full_vals_block, flags=re.IGNORECASE).strip()
@@ -141,7 +156,7 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
                         issue_type="dirty_data", severity="high", confidence=1.0,
                         reason=f"Row id={row_id} has NULL in NOT NULL column '{cname}'.",
                         impact="Schema constraint violation.",
-                        fix=f"UPDATE {tbl} SET {cname} = <default> WHERE id = {row_id};"
+                        fix=f"UPDATE {tbl} SET {cname} = 'Unknown' WHERE id = {row_id};"
                     )
 
                 # (b) Orphaned FK reference
@@ -160,7 +175,7 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
                                 issue_type="dirty_data", severity="high", confidence=1.0,
                                 reason=f"Row id={row_id} references non-existent {cname}={val} (not in '{cand}').",
                                 impact="Orphaned FK reference.",
-                                fix=f"UPDATE {tbl} SET {cname} = <valid_id> WHERE id = {row_id};"
+                                fix=f"UPDATE {tbl} SET {cname} = (SELECT id FROM {cand} LIMIT 1) WHERE id = {row_id};"
                             )
                             break
 
@@ -216,7 +231,7 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
                             issue_type="dirty_data", severity="high", confidence=0.95,
                             reason=f"Row id={row_id} has NULL in business-critical column '{cname}'.",
                             impact="Missing critical data causes application failures.",
-                            fix=f"UPDATE {tbl} SET {cname} = <default> WHERE id = {row_id};"
+                            fix=f"UPDATE {tbl} SET {cname} = 'Unknown' WHERE id = {row_id};"
                         )
 
                 # (f) Status validation
@@ -255,7 +270,7 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
         for vals in rows:
             if email_idx < len(vals):
                 ev = vals[email_idx].strip("'").lower()
-                iv = vals[id_idx].strip("'") if id_idx < len(vals) else ''
+                iv = vals[id_idx].strip("'") if id_idx >= 0 and id_idx < len(vals) else ''
                 if ev and ev != 'null':
                     email_map.setdefault(ev, []).append(iv)
         for em, ids in email_map.items():
@@ -263,28 +278,41 @@ def check_dirty_data(schema_ddl: str, add_issue_fn) -> list:
                 dup_key = (tbl, "dirty_data", "email", em)
                 if dup_key not in reported_set:
                     reported_set.add(dup_key)
+                    id_list = ", ".join(x for x in ids if x)
+                    fix_sql = (
+                        f"UPDATE {tbl} SET email = email || '_dup_' || id WHERE id IN ({id_list});"
+                        if id_list
+                        else f"UPDATE {tbl} SET email = email || '_dup_' || ctid::text WHERE LOWER(email) = '{em}';"
+                    )
                     add_issue_fn(
                         table=tbl, column="email",
                         issue_type="dirty_data", severity="high", confidence=1.0,
                         reason=f"Duplicate email '{em}' for ids: {', '.join(ids)}.",
                         impact="Duplicate emails violate uniqueness.",
-                        fix=f"UPDATE {tbl} SET email = <unique> WHERE id IN ({', '.join(ids)});"
+                        fix=fix_sql
                     )
 
     # -------- Step 6: Empty strings check ----------
     for tbl, cols, rows in inserts_found:
-        for vals in rows:
+        id_idx = -1
+        for ci, c in enumerate(cols):
+            if c == 'id':
+                id_idx = ci
+                break
+        for ri, vals in enumerate(rows, 1):
+            row_id = vals[id_idx].strip("'") if id_idx >= 0 and id_idx < len(vals) else str(ri)
             for ci, cname in enumerate(cols):
                 if ci < len(vals):
                     rv = vals[ci]
                     if rv.startswith("'") and rv.endswith("'") and len(rv) == 2:
                         if cname not in ('id', 'phone', 'address', 'notes', 'description'):
+                            where_clause = f"id = {row_id}" if id_idx >= 0 else f"{cname} = ''"
                             add_issue_fn(
                                 table=tbl, column=cname,
                                 issue_type="dirty_data", severity="medium", confidence=0.9,
                                 reason=f"Row has empty string in column '{cname}'.",
                                 impact="Empty string may indicate missing data.",
-                                fix=f"UPDATE {tbl} SET {cname} = <default> WHERE id = <row_id>;"
+                                fix=f"UPDATE {tbl} SET {cname} = 'Unknown' WHERE {where_clause};"
                             )
     logger.info(f"[DIRTY-DATA] Completed dirty_data scan for {len(inserts_found)} tables")
     return inserts_found

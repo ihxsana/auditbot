@@ -83,26 +83,37 @@ def safe_parse_json(text: str, max_retries: int = 3) -> dict | None:
 
 
 def validate_issue_report(data: dict) -> bool:
-    """Minimal validation — pastikan field kritis ada."""
-    if not data or "issues" not in data:
-        logger.warning(f"validate_issue_report: missing 'issues' key. Keys present: {list(data.keys()) if data else 'None'}")
+    """Minimal validation — pastikan field kritis ada dan bertipe valid."""
+    if not isinstance(data, dict) or not isinstance(data.get("issues"), list):
+        logger.warning(
+            f"validate_issue_report: expected dict with list 'issues'. Got: {type(data).__name__}"
+        )
         return False
     for i, issue in enumerate(data["issues"]):
-        required = ["type", "table", "severity"]
-        missing = [k for k in required if k not in issue]
-        if missing:
-            logger.warning(f"validate_issue_report: issue #{i} missing fields: {missing}")
+        if not isinstance(issue, dict):
+            logger.warning(f"validate_issue_report: issue #{i} is not a dict")
             return False
+        required = ["type", "table", "severity"]
+        for k in required:
+            val = issue.get(k)
+            if not isinstance(val, str) or not val.strip():
+                logger.warning(f"validate_issue_report: issue #{i} missing/invalid field: {k}")
+                return False
     return True
 
 
 def validate_action_plan(data: dict) -> bool:
     """Minimal validation untuk ActionPlan."""
-    if not data or "actions" not in data:
-        logger.warning(f"validate_action_plan: missing 'actions' key. Keys present: {list(data.keys()) if data else 'None'}")
+    if not isinstance(data, dict) or not isinstance(data.get("actions"), list):
+        logger.warning(
+            f"validate_action_plan: expected dict with list 'actions'. Got: {type(data).__name__}"
+        )
         return False
     for i, action in enumerate(data["actions"]):
-        if "sql" not in action:
-            logger.warning(f"validate_action_plan: action #{i} missing 'sql' field")
+        if not isinstance(action, dict):
+            logger.warning(f"validate_action_plan: action #{i} is not a dict")
+            return False
+        if not isinstance(action.get("sql"), str) or not action["sql"].strip():
+            logger.warning(f"validate_action_plan: action #{i} missing/invalid 'sql' field")
             return False
     return True

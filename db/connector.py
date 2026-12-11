@@ -5,10 +5,16 @@ SQLite juga support tapi tanpa connect_args khusus.
 """
 
 import logging
+import re
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
 logger = logging.getLogger("auditbot.db.connector")
+
+
+def _redact_uri_secrets(text_val: str) -> str:
+    """Mask database credentials in exception/log strings."""
+    return re.sub(r'(://[^:@/\s]+:)[^@/\s]+(@)', r'\1***\2', str(text_val))
 
 
 def get_engine(uri: str) -> Engine:
@@ -43,6 +49,6 @@ def get_engine(uri: str) -> Engine:
         return engine
 
     except Exception as e:
-        error_msg = f"Failed to connect to database: {str(e)}"
+        error_msg = f"Failed to connect to database: {_redact_uri_secrets(str(e))}"
         logger.error(error_msg)
         raise ConnectionError(error_msg)

@@ -8,7 +8,7 @@ import json
 import hashlib
 import uuid
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from auditbot.db.meta_db import get_meta_connection
 
 logger = logging.getLogger("auditbot.db.repository")
@@ -24,11 +24,21 @@ def _hash_uri(uri: str) -> str:
     return hashlib.sha256(uri.encode()).hexdigest()[:16]
 
 
-def _make_fingerprint(issue_type: str, table: str, column: str = None) -> str:
-    """Create a unique fingerprint for deduplication."""
-    parts = [issue_type.lower(), table.lower()]
+def _make_fingerprint(
+    issue_type: str,
+    table: str,
+    column: str = None,
+    db_uri_hash: str = "",
+    schema_name: str = "",
+) -> str:
+    """Create a unique fingerprint for deduplication/recurrence tracking."""
+    parts = [(issue_type or "unknown").lower(), (table or "unknown").lower()]
     if column:
-        parts.append(column.lower())
+        parts.append(str(column).lower())
+    if db_uri_hash:
+        parts.append(str(db_uri_hash))
+    if schema_name:
+        parts.append(str(schema_name).lower())
     return hashlib.md5("|".join(parts).encode()).hexdigest()
 
 
@@ -42,9 +52,11 @@ class MetaRepository:
     # SESSION MANAGEMENT
     # ═══════════════════════════════════════════════════════
 
-    def create_session(self, db_uri: str, schema_name: str, db_display: str = "") -> str:
+    def create_session(self, db_uri: str, schema_name: str, db_display: str = "",
+                       session_name: str | None = None) -> str:
         """
         Create a new scan session. Returns session_uid.
+        session_name is the human-readable label shown in History (db + model).
         """
         session_uid = str(uuid.uuid4())[:8]
         uri_hash = _hash_uri(db_uri)
@@ -54,12 +66,12 @@ class MetaRepository:
         try:
             conn.execute(
                 """INSERT INTO scan_sessions 
-                   (session_uid, db_uri_hash, db_display, schema_name, started_at, status)
-                   VALUES (?, ?, ?, ?, ?, 'running')""",
-                (session_uid, uri_hash, db_display, schema_name, now)
+                   (session_uid, session_name, db_uri_hash, db_display, schema_name, started_at, status)
+                   VALUES (?, ?, ?, ?, ?, ?, 'running')""",
+                (session_uid, session_name, uri_hash, db_display, schema_name, now)
             )
             conn.commit()
-            logger.info(f"Session created: {session_uid}")
+            logger.info(f"Session created: {session_uid} name={session_name!r}")
             return session_uid
         finally:
             conn.close()
@@ -163,58 +175,76 @@ class MetaRepository:
         finally:
             conn.close()
 
+    def reconcile_stale_running_sessions(self, max_age_minutes: int = 30) -> int:
+        """Mark stale 'running' sessions older than max_age_minutes as 'failed'."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(minutes=max_age_minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        now = _now_iso()
+        conn = get_meta_connection()
+        try:
+            cur = conn.execute(
+                """UPDATE scan_sessions
+                   SET status='failed', stop_reason='interrupted_or_timeout', completed_at=?
+                   WHERE status='running' AND started_at < ?""",
+                (now, cutoff),
+            )
+            conn.commit()
+            if cur.rowcount:
+                logger.info(f"Reconciled {cur.rowcount} stale running session(s)")
+            return cur.rowcount
+        finally:
+            conn.close()
+
     # ═══════════════════════════════════════════════════════
-    # ISSUE MANAGEMENT (with deduplication)
+    # ISSUE MANAGEMENT (per-session persistence + recurrence)
     # ═══════════════════════════════════════════════════════
 
     def save_issues(self, session_uid: str, issues_list: list):
         """
-        Save issues with deduplication.
-        If an issue with the same fingerprint already exists,
-        update last_seen and increment occurrence_count.
+        Save all issues belonging to a session without overwriting older sessions.
+        Each session retains its own isolated issue rows while occurrence_count
+        tracks historical appearances of the same scoped fingerprint.
         """
-        session_id = self.get_session_id(session_uid)
-        if session_id is None:
-            logger.error(f"Session not found: {session_uid}")
-            return
-
         now = _now_iso()
         conn = get_meta_connection()
         try:
+            sess_row = conn.execute(
+                "SELECT id, db_uri_hash, schema_name FROM scan_sessions WHERE session_uid=?",
+                (session_uid,),
+            ).fetchone()
+            if sess_row is None:
+                logger.error(f"Session not found: {session_uid}")
+                return
+            session_id = sess_row["id"]
+            db_uri_hash = sess_row["db_uri_hash"] or ""
+            schema_name = sess_row["schema_name"] or ""
+
             for issue in issues_list:
-                issue_type = issue.get("type", "unknown")
-                table = issue.get("table", "unknown")
-                column = issue.get("column", "")
-                fingerprint = _make_fingerprint(issue_type, table, column)
+                issue_type = issue.get("type") or "unknown"
+                table = issue.get("table") or "unknown"
+                column = issue.get("column") or ""
+                fingerprint = _make_fingerprint(
+                    issue_type, table, column,
+                    db_uri_hash=db_uri_hash, schema_name=schema_name,
+                )
 
-                # Check for existing issue with same fingerprint
-                existing = conn.execute(
-                    "SELECT id, occurrence_count FROM issues WHERE fingerprint=? ORDER BY first_seen ASC LIMIT 1",
-                    (fingerprint,)
+                agg = conn.execute(
+                    "SELECT COUNT(*) AS cnt, MIN(first_seen) AS first_ts FROM issues WHERE fingerprint=?",
+                    (fingerprint,),
                 ).fetchone()
+                prior_count = agg["cnt"] if agg else 0
+                first_seen = (agg["first_ts"] if agg and agg["first_ts"] else now)
 
-                if existing:
-                    # Update existing: bump occurrence_count and last_seen
-                    conn.execute(
-                        """UPDATE issues 
-                           SET last_seen=?, occurrence_count=?, session_id=?
-                           WHERE id=?""",
-                        (now, existing["occurrence_count"] + 1, session_id, existing["id"])
-                    )
-                    logger.debug(f"Issue dedup: {fingerprint} seen {existing['occurrence_count'] + 1} times")
-                else:
-                    # Insert new issue
-                    conn.execute(
-                        """INSERT INTO issues
-                           (session_id, issue_id, fingerprint, type, table_name, column_name,
-                            severity, confidence, reason, impact, suggested_fix,
-                            status, first_seen, last_seen, occurrence_count)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, 1)""",
-                        (session_id, issue.get("id", ""), fingerprint, issue_type, table,
-                         column, issue.get("severity", "low"), issue.get("confidence", 0.0),
-                         issue.get("reason", ""), issue.get("impact", ""),
-                         issue.get("suggested_fix", ""), now, now)
-                    )
+                conn.execute(
+                    """INSERT INTO issues
+                       (session_id, issue_id, fingerprint, type, table_name, column_name,
+                        severity, confidence, reason, impact, suggested_fix,
+                        status, first_seen, last_seen, occurrence_count)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)""",
+                    (session_id, issue.get("id", ""), fingerprint, issue_type, table,
+                     column, issue.get("severity", "low"), issue.get("confidence", 0.0),
+                     issue.get("reason", ""), issue.get("impact", ""),
+                     issue.get("suggested_fix", ""), first_seen, now, prior_count + 1)
+                )
 
             conn.commit()
             logger.info(f"Saved {len(issues_list)} issues for session {session_uid}")
@@ -222,7 +252,7 @@ class MetaRepository:
             conn.close()
 
     def get_session_issues(self, session_uid: str) -> list:
-        """Get all issues for a session."""
+        """Get all issues for a session ordered by semantic severity."""
         session_id = self.get_session_id(session_uid)
         if session_id is None:
             return []
@@ -230,7 +260,13 @@ class MetaRepository:
         conn = get_meta_connection()
         try:
             rows = conn.execute(
-                """SELECT * FROM issues WHERE session_id=? ORDER BY severity DESC, confidence DESC""",
+                """SELECT * FROM issues WHERE session_id=?
+                   ORDER BY CASE LOWER(severity)
+                       WHEN 'high' THEN 3
+                       WHEN 'medium' THEN 2
+                       WHEN 'low' THEN 1
+                       ELSE 0
+                   END DESC, confidence DESC""",
                 (session_id,)
             ).fetchall()
             return [dict(r) for r in rows]
@@ -243,9 +279,13 @@ class MetaRepository:
         try:
             rows = conn.execute(
                 """SELECT fingerprint, type, table_name, column_name, severity,
-                          occurrence_count, first_seen, last_seen, status
+                          COUNT(*) AS occurrence_count,
+                          MIN(first_seen) AS first_seen,
+                          MAX(last_seen) AS last_seen,
+                          MAX(status) AS status
                    FROM issues
-                   WHERE occurrence_count >= ?
+                   GROUP BY fingerprint
+                   HAVING COUNT(*) >= ?
                    ORDER BY occurrence_count DESC""",
                 (min_occurrences,)
             ).fetchall()
@@ -412,9 +452,10 @@ class MetaRepository:
 
             if session_uid:
                 session_id = self.get_session_id(session_uid)
-                if session_id:
-                    query += " AND a.session_id=?"
-                    params.append(session_id)
+                if session_id is None:
+                    return []
+                query += " AND a.session_id=?"
+                params.append(session_id)
 
             if event_type:
                 query += " AND a.event_type=?"

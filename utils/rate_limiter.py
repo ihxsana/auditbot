@@ -26,7 +26,7 @@ from pathlib import Path
 
 
 # State directory: shared antara semua proses (cron + UI + test)
-_STATE_DIR = Path("/tmp/dbdoctor_rate_state")
+_STATE_DIR = Path(os.getenv("RATE_LIMIT_STATE_DIR", "/tmp/dbdoctor_rate_state"))
 _STATE_DIR.mkdir(parents=True, exist_ok=True)
 _LOCK = threading.Lock()
 
@@ -85,6 +85,9 @@ def _get_limits(provider: str = "openrouter") -> tuple[int, int]:
     if provider == "9router":
         rpm = int(os.getenv("9Router_RPM", "0"))
         rpd = int(os.getenv("9Router_RPD", "0"))
+    elif provider == "omniroute":
+        rpm = int(os.getenv("OMNIROUTE_RPM", "0"))
+        rpd = int(os.getenv("OMNIROUTE_RPD", "0"))
     elif provider == "groq":
         rpm = int(os.getenv("GROQ_RPM", "0"))
         rpd = int(os.getenv("GROQ_RPD", "0"))
@@ -103,6 +106,8 @@ def _wait_for_slot(rpm: int, state: dict) -> float:
     Pakai simple inter-request gap: 60/rpm detik (untuk RPM 15 → 4.0s).
     Return: detik yang di-sleep.
     """
+    if rpm <= 0:
+        return 0.0
     min_gap = 60.0 / rpm
     elapsed = time.time() - state["last_request_ts"]
     if elapsed >= min_gap:

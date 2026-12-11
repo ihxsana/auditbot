@@ -132,9 +132,18 @@ IMPORTANT: Do not summarize or truncate the issues list. You MUST output every s
 Return ONLY the JSON object:"""
 
 
+def _safe_float(val, default: float = 0.0) -> float:
+    try:
+        return float(val) if val is not None else default
+    except (TypeError, ValueError):
+        return default
+
+
 class SchemaAnalystAgent:
     def analyze(self, schema_ddl: str, max_retries: int = 5,
-                custom_rules: list = None) -> dict:
+                custom_rules: list = None,
+                provider_override: str = None,
+                model_override: str = None) -> dict:
         """
         Runs the schema analysis. Resolves using a hybrid approach:
         1. Calls LLM to get initial issue candidate set.
@@ -142,8 +151,8 @@ class SchemaAnalystAgent:
         3. Standardizes result counts and returns the final JSON.
         """
         # Set up active model
-        requested_model = os.getenv("9Router_MODEL", os.getenv("ACTIVE_LLM_MODEL", os.getenv("LLM_MODEL", DEFAULT_MODEL)))
-        model = resolve_model(requested_model)
+        requested_model = model_override or os.getenv("9Router_MODEL", os.getenv("ACTIVE_LLM_MODEL", os.getenv("LLM_MODEL", DEFAULT_MODEL)))
+        model = resolve_model(requested_model) if (provider_override or os.getenv("LLM_PROVIDER", "9router")) == "9router" else requested_model
         logger.info(f"Analyzing schema using model: {model}")
 
         # Check if DDL is empty or invalid
@@ -152,7 +161,16 @@ class SchemaAnalystAgent:
 
         system_prompt = ANALYST_SYSTEM_PROMPT
         if custom_rules:
-            rules_str = "\n".join(f"- {r}" for r in custom_rules)
+            rule_lines = []
+            for idx, r in enumerate(custom_rules, 1):
+                if isinstance(r, dict):
+                    sev = str(r.get("severity") or "medium").upper()
+                    rname = str(r.get("name") or f"Rule {idx}").strip()
+                    rtext = str(r.get("rule_text") or "").strip()
+                    rule_lines.append(f"- Rule {idx} [{sev}] ({rname}): {rtext}")
+                else:
+                    rule_lines.append(f"- {r}")
+            rules_str = "\n".join(rule_lines)
             system_prompt += f"\n\nADDITIONAL RULES CUSTOMIZED BY USER:\n{rules_str}"
 
         # Determine architecture target
@@ -170,13 +188,22 @@ class SchemaAnalystAgent:
                 f"Batching enabled: {table_count} tabel > {max_tables} per batch "
                 f"(mode={batching_mode})"
             )
-            raw_result = self._batched_analysis(system_prompt, schema_ddl, max_retries, max_tables)
+            raw_result = self._batched_analysis(
+                system_prompt, schema_ddl, max_retries, max_tables,
+                provider_override=provider_override, model_override=model_override,
+            )
         elif use_committee:
             logger.info("Using multi-voter committee consensus architecture.")
-            raw_result = self._committee_analysis(system_prompt, schema_ddl, max_retries)
+            raw_result = self._committee_analysis(
+                system_prompt, schema_ddl, max_retries,
+                provider_override=provider_override, model_override=model_override,
+            )
         else:
             logger.info("Using single voter LLM architecture.")
-            raw_result = self._single_analysis(system_prompt, schema_ddl, max_retries)
+            raw_result = self._single_analysis(
+                system_prompt, schema_ddl, max_retries,
+                provider_override=provider_override, model_override=model_override,
+            )
 
         # Run deterministic rule engine post-processing
         logger.info("Running deterministic rule engine post-processing pass...")
@@ -186,7 +213,7 @@ class SchemaAnalystAgent:
         issues = final_result.get("issues", [])
         summary = {"total": len(issues), "high": 0, "medium": 0, "low": 0}
         for iss in issues:
-            sev = iss.get("severity", "medium").lower()
+            sev = str(iss.get("severity") or "medium").lower()
             if sev not in summary:
                 sev = "medium"
             summary[sev] += 1
@@ -195,26 +222,41 @@ class SchemaAnalystAgent:
         logger.info(f"Analysis completed. Found {summary['total']} verified issues.")
         return final_result
 
-    def _single_analysis(self, system_prompt: str, schema_ddl: str, max_retries: int) -> dict:
-        """Executes a single voter LLM prompt cycle with structural error recovery."""
-        # Strip long INSERT sample statements to reduce token size and speed up inference
+    def _single_analysis(self, system_prompt: str, schema_ddl: str, max_retries: int,
+                         provider_override: str = None, model_override: str = None) -> dict:
+        """Executes a single voter LLM prompt cycle with structural error recovery and rule fallback."""
+        # Strip long INSERT sample statements (including multi-line blocks) to keep prompt compact
         clean_ddl_lines = []
         insert_count = 0
+        skip_insert_continuation = False
         for line in schema_ddl.splitlines():
-            if line.strip().upper().startswith("INSERT INTO"):
+            stripped_upper = line.strip().upper()
+            if skip_insert_continuation:
+                if ";" in line:
+                    skip_insert_continuation = False
+                continue
+            if stripped_upper.startswith("INSERT INTO"):
                 insert_count += 1
-                if insert_count <= 5:  # Keep only a few sample inserts for context
+                if insert_count <= 5:
                     clean_ddl_lines.append(line)
+                elif ";" not in line:
+                    skip_insert_continuation = True
             else:
                 clean_ddl_lines.append(line)
         condensed_ddl = "\n".join(clean_ddl_lines)
 
         user_prompt = f"Here is the schema DDL to analyze:\n\n{condensed_ddl}"
         logger.info(f"Calling single voter LLM (condensed DDL size: {len(condensed_ddl)} chars)...")
-        
+
         for attempt in range(1, max_retries + 1):
             try:
-                response = call_llm(system_prompt=system_prompt, user_content=user_prompt, max_tokens=4096)
+                response = call_llm(
+                    system_prompt=system_prompt,
+                    user_content=user_prompt,
+                    max_tokens=4096,
+                    provider_override=provider_override,
+                    model_override=model_override,
+                )
                 parsed = safe_parse_json(response)
                 if parsed and validate_issue_report(parsed):
                     return parsed
@@ -222,14 +264,15 @@ class SchemaAnalystAgent:
             except Exception as e:
                 logger.error(f"Attempt {attempt}/{max_retries} failed: {e}")
                 if attempt == max_retries:
-                    raise e
+                    logger.warning("Single voter LLM exhausted retries; falling back to deterministic rules.")
+                    return {"issues": [], "summary": {"total": 0, "high": 0, "medium": 0, "low": 0}, "_llm_fallback": True}
             # Gateway 9Router kadang mengembalikan stream kosong/terpotong berturut-turut.
             # Beri jeda agar upstream pulih sebelum percobaan berikutnya.
             if attempt < max_retries:
                 backoff = min(2 ** attempt, 20)
                 logger.info(f"Backoff {backoff}s sebelum percobaan {attempt + 1}/{max_retries}...")
                 time.sleep(backoff)
-        return {"issues": [], "summary": {"total": 0, "high": 0, "medium": 0, "low": 0}}
+        return {"issues": [], "summary": {"total": 0, "high": 0, "medium": 0, "low": 0}, "_llm_fallback": True}
 
     def _extract_indexes(self, schema_ddl: str) -> dict:
         """Peta nama_tabel -> statement CREATE INDEX miliknya.
@@ -303,7 +346,8 @@ class SchemaAnalystAgent:
         return "\n".join(lines)
 
     def _batched_analysis(self, system_prompt: str, schema_ddl: str,
-                          max_retries: int, max_tables: int) -> dict:
+                          max_retries: int, max_tables: int,
+                          provider_override: str = None, model_override: str = None) -> dict:
         """Analisis per kelompok tabel agar output LLM tidak melebihi batas upstream.
 
         Deteksi lintas tabel tetap utuh karena rule engine deterministik dijalankan
@@ -350,8 +394,13 @@ class SchemaAnalystAgent:
                 try:
                     logger.info(f"Batch {index}/{len(batches)} attempt {attempt}/{max_retries} "
                                 f"({len(batch_ddl)} chars): {', '.join(names)}")
-                    response = call_llm(system_prompt=system_prompt, user_content=user_prompt,
-                                        max_tokens=4096)
+                    response = call_llm(
+                        system_prompt=system_prompt,
+                        user_content=user_prompt,
+                        max_tokens=4096,
+                        provider_override=provider_override,
+                        model_override=model_override,
+                    )
                     candidate = safe_parse_json(response)
                     if candidate and validate_issue_report(candidate):
                         parsed = candidate
@@ -372,13 +421,13 @@ class SchemaAnalystAgent:
             count = 0
             for issue in parsed.get("issues", []):
                 signature = (
-                    str(issue.get("table", "")).lower().replace('"', '').strip(),
-                    str(issue.get("column", "") or "").lower().replace('"', '').strip(),
-                    str(issue.get("type", "")).lower().strip(),
+                    str(issue.get("table") or "").lower().replace('"', '').strip(),
+                    str(issue.get("column") or "").lower().replace('"', '').strip(),
+                    str(issue.get("type") or "").lower().strip(),
                 )
                 count += 1
                 existing = merged.get(signature)
-                if existing is None or issue.get("confidence", 0) > existing.get("confidence", 0):
+                if existing is None or _safe_float(issue.get("confidence")) > _safe_float(existing.get("confidence")):
                     merged[signature] = issue
             logger.info(f"Batch {index}/{len(batches)} selesai: {count} isu "
                         f"(unik kumulatif: {len(merged)})")
@@ -399,7 +448,8 @@ class SchemaAnalystAgent:
         }
 
     def _committee_analysis(self, system_prompt: str, schema_ddl: str,
-                            max_retries: int) -> dict:
+                            max_retries: int,
+                            provider_override: str = None, model_override: str = None) -> dict:
         """Executes parallel committee voting with the selected 9Router model."""
         import concurrent.futures
         user_prompt = f"Here is the schema DDL to analyze:\n\n{schema_ddl}"
@@ -408,7 +458,12 @@ class SchemaAnalystAgent:
             for attempt in range(1, max_retries + 1):
                 try:
                     logger.info(f"Voter {voter_id} - Attempt {attempt}: Calling LLM...")
-                    response = call_llm(system_prompt=system_prompt, user_content=user_prompt)
+                    response = call_llm(
+                        system_prompt=system_prompt,
+                        user_content=user_prompt,
+                        provider_override=provider_override,
+                        model_override=model_override,
+                    )
                     parsed = safe_parse_json(response)
                     if parsed and validate_issue_report(parsed):
                         return parsed
@@ -429,15 +484,15 @@ class SchemaAnalystAgent:
         for res in results:
             for iss in res.get("issues", []):
                 sig = (
-                    iss.get("table", "").lower().replace('"', ''),
-                    (iss.get("column", "") or "").lower().replace('"', ''),
-                    iss.get("type", "").lower()
+                    str(iss.get("table") or "").lower().replace('"', ''),
+                    str(iss.get("column") or "").lower().replace('"', ''),
+                    str(iss.get("type") or "").lower()
                 )
                 if sig not in all_issue_map:
                     all_issue_map[sig] = iss
                 else:
-                    existing_conf = all_issue_map[sig].get("confidence", 0)
-                    new_conf = iss.get("confidence", 0)
+                    existing_conf = _safe_float(all_issue_map[sig].get("confidence"))
+                    new_conf = _safe_float(iss.get("confidence"))
                     if new_conf > existing_conf:
                         all_issue_map[sig] = iss
 
@@ -476,12 +531,13 @@ class SchemaAnalystAgent:
         rule_intended_keys = set()
 
         for iss in issues:
-            key = _dedupe_key(iss.get("table", ""), iss.get("column"), iss.get("type", ""))
+            key = _dedupe_key(iss.get("table") or "", iss.get("column"), iss.get("type") or "")
             existing_keys.add(key)
             llm_initial_keys.add(key)
-            col_type_key = (iss.get("column", "").lower() if iss.get("column") else "", iss.get("type", "").lower())
+            col_type_key = ((iss.get("column") or "").lower(), (iss.get("type") or "").lower())
             existing_col_types.add(col_type_key)
 
+        used_ids = {str(iss.get("id")) for iss in issues if iss.get("id")}
         next_id = len(issues) + 1
         llm_issue_count_for_voting = len(issues)
 
@@ -491,8 +547,13 @@ class SchemaAnalystAgent:
             rule_intended_keys.add(key)
             
             if issue_type == "dirty_data" or key not in existing_keys:
+                cand_id = f"issue_{next_id:03d}"
+                while cand_id in used_ids:
+                    next_id += 1
+                    cand_id = f"issue_{next_id:03d}"
+                used_ids.add(cand_id)
                 issues.append({
-                    "id": f"issue_{next_id:03d}",
+                    "id": cand_id,
                     "type": issue_type,
                     "table": table,
                     "column": column,
@@ -501,6 +562,7 @@ class SchemaAnalystAgent:
                     "reason": reason,
                     "impact": impact,
                     "suggested_fix": fix,
+                    "_origin": "rule",
                 })
                 existing_keys.add(key)
                 next_id += 1
@@ -527,17 +589,19 @@ class SchemaAnalystAgent:
         check_dirty_data(schema_ddl, _add_issue)
 
         # Run consensus voting consensus filter
+        has_insert_data = "INSERT INTO" in schema_ddl.upper()
         filtered_issues = apply_committee_voting(
             issues=issues,
             llm_initial_keys=llm_initial_keys,
             rule_intended_keys=rule_intended_keys,
-            llm_issue_count_for_voting=llm_issue_count_for_voting
+            llm_issue_count_for_voting=llm_issue_count_for_voting,
+            has_insert_data=has_insert_data,
         )
 
         # Build type count per table for DDL aware validation
         type_count_per_table = {}
         for iss in filtered_issues:
-            key = (iss.get("table", "").lower(), iss.get("type", "").lower())
+            key = ((iss.get("table") or "").lower(), (iss.get("type") or "").lower())
             type_count_per_table[key] = type_count_per_table.get(key, 0) + 1
 
         # Run DDL aware validation
@@ -553,7 +617,7 @@ class SchemaAnalystAgent:
             before = len(final_validated_issues)
             final_validated_issues = [
                 iss for iss in final_validated_issues
-                if iss.get("confidence", 0) >= min_conf
+                if _safe_float(iss.get("confidence")) >= min_conf
             ]
             after = len(final_validated_issues)
             if before != after:

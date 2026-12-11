@@ -20,12 +20,12 @@ from auditbot.utils.rate_limiter import acquire as _rate_acquire, DailyLimitExce
 logger = logging.getLogger("auditbot.llm_client")
 
 
-def get_llm_client() -> tuple[OpenAI, str]:
+def get_llm_client(provider_override: str | None = None, model_override: str | None = None) -> tuple[OpenAI, str]:
     """
     Return (client, model_name) berdasarkan LLM_PROVIDER dan model override env vars.
     Default: 9router / GH/deepseek-v4.1-flash
     """
-    provider = os.getenv("LLM_PROVIDER", "9router")
+    provider = (provider_override or os.getenv("LLM_PROVIDER", "9router")).strip().lower()
     timeout = int(os.getenv("LLM_TIMEOUT", "300"))
     logger.info(f"LLM Provider: {provider}, timeout={timeout}s")
 
@@ -33,7 +33,7 @@ def get_llm_client() -> tuple[OpenAI, str]:
         api_key = os.getenv("GROQ_API_KEY")
         if not api_key:
             raise RuntimeError("GROQ_API_KEY tidak ditemukan di .env! Set GROQ_API_KEY.")
-        model = os.getenv("GROQ_MODEL", "llama3-8b-8192")
+        model = model_override or os.getenv("GROQ_MODEL", "llama3-8b-8192")
         client = OpenAI(
             base_url="https://api.groq.com/openai/v1",
             api_key=api_key,
@@ -47,14 +47,15 @@ def get_llm_client() -> tuple[OpenAI, str]:
                 "9Router_API_KEY tidak ditemukan di .env!"
             )
         base_url = os.getenv("9Router_BASE_URL", "https://9router.ihxsan.web.id/v1").rstrip("/")
-        requested_model = os.getenv("9Router_MODEL", os.getenv("ACTIVE_LLM_MODEL", DEFAULT_MODEL))
+        requested_model = model_override or os.getenv("9Router_MODEL", os.getenv("ACTIVE_LLM_MODEL", DEFAULT_MODEL))
         model = resolve_model(requested_model)
+        timeout_9r = int(os.getenv("LLM_TIMEOUT", "600"))
         # Use a generous timeout for the supported reasoning models.
         client = OpenAI(
             base_url=base_url,
             api_key=api_key,
             default_headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
-            timeout=600
+            timeout=timeout_9r
         )
 
     elif provider == "omniroute":
@@ -62,7 +63,7 @@ def get_llm_client() -> tuple[OpenAI, str]:
         if not api_key:
             raise RuntimeError("OMNIROUTE_API_KEY tidak ditemukan di .env!")
         base_url = os.getenv("OMNIROUTE_BASE_URL", "http://192.168.1.12:20129/v1").rstrip("/")
-        model = os.getenv("OMNIROUTE_MODEL", os.getenv("ACTIVE_LLM_MODEL", "antigravity/gemini-3.5-flash-high"))
+        model = model_override or os.getenv("OMNIROUTE_MODEL", os.getenv("ACTIVE_LLM_MODEL", "antigravity/gemini-3.5-flash-high"))
         client = OpenAI(
             base_url=base_url,
             api_key=api_key,
@@ -73,7 +74,7 @@ def get_llm_client() -> tuple[OpenAI, str]:
         api_key = os.getenv("OPENROUTER_API_KEY")
         if not api_key:
             raise RuntimeError("OPENROUTER_API_KEY tidak ditemukan di .env!")
-        model = os.getenv("OPENROUTER_MODEL", os.getenv("ACTIVE_LLM_MODEL", "google/gemma-4-31b-it:free"))
+        model = model_override or os.getenv("OPENROUTER_MODEL", os.getenv("ACTIVE_LLM_MODEL", "google/gemma-4-31b-it:free"))
         client = OpenAI(
             base_url="https://openrouter.ai/api/v1",
             api_key=api_key,
@@ -87,7 +88,15 @@ def get_llm_client() -> tuple[OpenAI, str]:
     return client, model
 
 
-def call_llm(system_prompt: str, user_content: str, temperature: float = 0.1, max_retries: int = 3, max_tokens: int = 8192) -> str:
+def call_llm(
+    system_prompt: str,
+    user_content: str,
+    temperature: float = 0.1,
+    max_retries: int = 3,
+    max_tokens: int = 8192,
+    provider_override: str | None = None,
+    model_override: str | None = None,
+) -> str:
     """
     Single LLM call. Return raw string.
     Handles rate limit (429) with exponential backoff.
@@ -99,8 +108,8 @@ def call_llm(system_prompt: str, user_content: str, temperature: float = 0.1, ma
       - openrouter google/gemma-4-31b-it:free → 262144
       - groq llama3-8b-8192 → 8192 (literal)
     """
-    client, model = get_llm_client()
-    provider = os.getenv("LLM_PROVIDER", "9router")
+    client, model = get_llm_client(provider_override=provider_override, model_override=model_override)
+    provider = (provider_override or os.getenv("LLM_PROVIDER", "9router")).strip().lower()
 
     # Estimate prompt tokens (rough: 1 token per 4 chars, conservative)
     input_chars = len(system_prompt) + len(user_content)
