@@ -1,0 +1,32 @@
+{
+  "catalog_id": "postgresql-reference-rule-catalog",
+  "catalog_version": "1.0.0",
+  "frozen_at": "2026-08-04T13:45:07+07:00",
+  "purpose": "Rule-only core baseline for the thesis controlled comparative experiment.",
+  "scope": {
+    "dialect": "PostgreSQL-style DDL",
+    "unit": "schema-level CREATE TABLE and CREATE INDEX declarations",
+    "core_rule_ids": ["R-A01", "R-A02", "R-B01", "R-B02"],
+    "advisory_rule_ids": ["R-C01"],
+    "excluded_from_primary_metric": [
+      "INSERT and row-level dirty-data analysis",
+      "organization naming conventions",
+      "domain-specific nullability, ranges, enums, and natural keys",
+      "inferred foreign keys",
+      "benchmark-specific exclusions and post-hoc filters"
+    ]
+  },
+  "files": {
+    "catalog.v1.json": "2bbd1a11fd9685fc2dce1d1e1c4643768d690e3c7a14e55b56204d8c6f8954e6",
+    "engine.py": "a8d274e509488df5ae74c4645eed1376557ed879b44e6c55657fa11952554ddf",
+    "cli.py": "2d87f0c0ee921faf3491e758067cf0b1b2b1575cf863a000c52524e868a79560",
+    "DECISION_REGISTER.md": "33489bffedf20f189c87024ab91a650ab94d83c7984d3b98d70c196241798577",
+    "tests/test_engine.py": "264bb6a57c4c0e0db6ff41ec21fd6e37f7faef6d46f8809c60f2713ed05fed11"
+  },
+  "verification": {
+    "command": "PYTHONPATH=. .venv/bin/python -m unittest experiments.rule_catalog.tests.test_engine -v",
+    "result": "12 tests passed before manifest creation",
+    "required_pre_holdout_check": "Recompute listed checksums and rerun the test command. Any changed baseline file requires a new catalog version and a new experiment round."
+  },
+  "change_policy": "No rule, exclusion, parser behavior, prompt, or matcher may be changed after blind-holdout results are revealed. A later change creates catalog v2 and a separate experiment round."
+}

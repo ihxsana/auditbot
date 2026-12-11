@@ -1,0 +1,19 @@
+{
+  "schema_id": "V2-06",
+  "issues": [
+    {
+      "id": "V2-06-I-001",
+      "type": "missing_primary_key",
+      "table": "dangerous_goods",
+      "column": null,
+      "rationale": "Table dangerous_goods does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-06-I-002",
+      "type": "missing_primary_key",
+      "table": "incident_reports",
+      "column": null,
+      "rationale": "Table incident_reports does not have an explicit PRIMARY KEY declaration."
+    }
+  ]
+}

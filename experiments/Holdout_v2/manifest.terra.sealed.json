@@ -1,0 +1,190 @@
+{
+  "dataset_id": "dbdoc-postgresql-holdout-v2-cv-gpt-5.6-terra",
+  "status": "sealed",
+  "authoring_protocol": {
+    "author_role": "independent_dataset_author",
+    "purpose": "Blind comparative evaluation of frozen Rule-only, LLM-only, and Hybrid treatments.",
+    "allowed_issue_types": [
+      "invalid_foreign_key_target",
+      "missing_primary_key",
+      "duplicate_index"
+    ],
+    "forbidden_actions": [
+      "Do not run the evaluator before sealing.",
+      "Do not modify Rule Category V1.",
+      "Do not tune labels after evaluator output is observed."
+    ]
+  },
+  "cases": [
+    {
+      "schema_id": "V2-01",
+      "family": "Logistik Multimoda",
+      "ddl_file": "ddl/V2-01.sql",
+      "labels_file": "labels/V2-01.json",
+      "table_count": 16,
+      "issue_count": 0,
+      "ddl_sha256": "94a35ee6f668d03041f35f2d141e750c23e1bf87e98050dc9f0856d48d2355c3",
+      "labels_sha256": "e132fa38cca97a897f1ef469b9e504cd633613ab5b3f80d10f0ff9736cb0c507"
+    },
+    {
+      "schema_id": "V2-02",
+      "family": "Perbankan Koperasi",
+      "ddl_file": "ddl/V2-02.sql",
+      "labels_file": "labels/V2-02.json",
+      "table_count": 28,
+      "issue_count": 4,
+      "ddl_sha256": "d3a4ca8f84df6b8d5f8ee92424ac79fa2f82ad32d698c0406bd5fb8dec9f1714",
+      "labels_sha256": "82955b48c72dec82cb3a0381ed7717fb8d10e00ba21c6045bde2d83be6f6a117"
+    },
+    {
+      "schema_id": "V2-03",
+      "family": "Manufaktur Otomotif",
+      "ddl_file": "ddl/V2-03.sql",
+      "labels_file": "labels/V2-03.json",
+      "table_count": 30,
+      "issue_count": 5,
+      "ddl_sha256": "4a63b3251d3515cea1c333efc85708569af9049a5a367e7580a821b626f4bf97",
+      "labels_sha256": "8a1e4d245d91586e1e467503e96c8658c790424d18e99fb0d3d8601706df2e47"
+    },
+    {
+      "schema_id": "V2-04",
+      "family": "E-Commerce Marketplace",
+      "ddl_file": "ddl/V2-04.sql",
+      "labels_file": "labels/V2-04.json",
+      "table_count": 30,
+      "issue_count": 0,
+      "ddl_sha256": "3be95211cc8e2dfc8a0f5b331620834b9c99f71dc0e35026b9f8557160adc1c4",
+      "labels_sha256": "62c5953a2bb8526fa5be6ebf71b93de94090f4e8be6ec8928b71d558d7aeaa02"
+    },
+    {
+      "schema_id": "V2-05",
+      "family": "Klinik Jaringan",
+      "ddl_file": "ddl/V2-05.sql",
+      "labels_file": "labels/V2-05.json",
+      "table_count": 31,
+      "issue_count": 5,
+      "ddl_sha256": "7a1e8b54d8a5cccb89491eac178fae22018b36921cbb8b3dd6dee4f5241e6fb3",
+      "labels_sha256": "125ae7b1cdd80a1d99e1526d9242f2dbd372cfbedb16bdf682b0c3cf35c59adc"
+    },
+    {
+      "schema_id": "V2-06",
+      "family": "Pelabuhan Container",
+      "ddl_file": "ddl/V2-06.sql",
+      "labels_file": "labels/V2-06.json",
+      "table_count": 25,
+      "issue_count": 2,
+      "ddl_sha256": "ea7e2461e973c9fed23b9cfa96e735692f81ecbe49054c1ee23b887d49e30613",
+      "labels_sha256": "2f619eea042145214cca3a94ca554643cd8c3ca0330bdc1b5aa75351ffc79447"
+    },
+    {
+      "schema_id": "V2-07",
+      "family": "Asuransi Umum",
+      "ddl_file": "ddl/V2-07.sql",
+      "labels_file": "labels/V2-07.json",
+      "table_count": 20,
+      "issue_count": 0,
+      "ddl_sha256": "46f82adce896fc029067b475cac79108d2d6d7b37c6aad1f18d24f05ec605d78",
+      "labels_sha256": "ab0215447767e5fc6bcabf032a92830d22203eb6f0b53b0af8c2c7a7a80e1e2f"
+    },
+    {
+      "schema_id": "V2-08",
+      "family": "Supply Chain Global",
+      "ddl_file": "ddl/V2-08.sql",
+      "labels_file": "labels/V2-08.json",
+      "table_count": 24,
+      "issue_count": 3,
+      "ddl_sha256": "6ea317ebdc146f8d122b8a9442bdf633b3af93cdbd200acfd25b61f7c762fc75",
+      "labels_sha256": "13ec062a0d708c4f81fe7cc64a6bcd5a3967c4d10ae4ee843c1e8c2f1314d2a0"
+    },
+    {
+      "schema_id": "V2-09",
+      "family": "Retail Franchise",
+      "ddl_file": "ddl/V2-09.sql",
+      "labels_file": "labels/V2-09.json",
+      "table_count": 20,
+      "issue_count": 1,
+      "ddl_sha256": "13ada806aa568929533bab4026382968c807bb69a043e0c36d0c15dc2de81b32",
+      "labels_sha256": "f9a7ac5af15df9855c8a4c23f6df7e2036a63197e0bbe6c6083db5cdf8a1eaf9"
+    },
+    {
+      "schema_id": "V2-10",
+      "family": "HR Enterprise",
+      "ddl_file": "ddl/V2-10.sql",
+      "labels_file": "labels/V2-10.json",
+      "table_count": 23,
+      "issue_count": 4,
+      "ddl_sha256": "a9b5fb2be1f15e32fda0f1f91984824df46c3abd3e759439b42cc0521ce26551",
+      "labels_sha256": "c4359de3bd87b5a60c2e7386ecb48bec0786c0468f4c58fc5b42e9e711108c5b"
+    },
+    {
+      "schema_id": "V2-11",
+      "family": "Property Management",
+      "ddl_file": "ddl/V2-11.sql",
+      "labels_file": "labels/V2-11.json",
+      "table_count": 21,
+      "issue_count": 3,
+      "ddl_sha256": "b2a745c8eeec650459ab45f3e2ed1fd17eceb81347a5030cfb5052a384ba4d50",
+      "labels_sha256": "0c49d2a6312a095b1de0bbf1deb581eb362befddc85581ce887f6fbc22074d7a"
+    },
+    {
+      "schema_id": "V2-12",
+      "family": "Energy Grid Management",
+      "ddl_file": "ddl/V2-12.sql",
+      "labels_file": "labels/V2-12.json",
+      "table_count": 21,
+      "issue_count": 4,
+      "ddl_sha256": "778fd3758f4d42573c2c3dd7d15eca485880a497b52a43d778dfa8442b59127b",
+      "labels_sha256": "570210cb729d99ae981066a6e6f8a521d793e11d6971789eded6da42134992e5"
+    },
+    {
+      "schema_id": "V2-13",
+      "family": "Travel & Booking Platform",
+      "ddl_file": "ddl/V2-13.sql",
+      "labels_file": "labels/V2-13.json",
+      "table_count": 22,
+      "issue_count": 5,
+      "ddl_sha256": "195701257807d24621b55c0ea169d5d8e378005068b2a4d68b1b89772819f417",
+      "labels_sha256": "b7e44b34f7e0dde943718616418647eee10d5d72c1842fd03e607e9fe682cd22"
+    },
+    {
+      "schema_id": "V2-14",
+      "family": "Fintech Payment Gateway",
+      "ddl_file": "ddl/V2-14.sql",
+      "labels_file": "labels/V2-14.json",
+      "table_count": 24,
+      "issue_count": 8,
+      "ddl_sha256": "2ea1e256412093d8f4ff083c416c4803b5049b161fbe2fe73fc43cfbb7eaaac1",
+      "labels_sha256": "a17abe07ccee19ef2f1a8fd4514478ca0d66a30d5591785c38279bf21473adb0"
+    }
+  ],
+  "evaluation_configuration": {
+    "provider": "9router",
+    "model": "CV/gpt-5.6-terra",
+    "temperature": 0.0,
+    "timeout_seconds": 600,
+    "purpose": "Independent LLM-only and Hybrid treatment branch using the unchanged Holdout V2 DDL and labels."
+  },
+  "sealed_at": "2026-08-05T11:20:17.317474+00:00",
+  "reference_baseline": {
+    "catalog_id": "postgresql-reference-rule-catalog",
+    "catalog_version": "1.0.0",
+    "freeze_manifest_sha256": "c8cdab6240cd499341a9edd3ed0ee21b133dd222cd1a01571856ca0d905f3e2a"
+  },
+  "experiment_implementation": {
+    "runner_sha256": "53d60f1aef21b920577fadd4df989b92cce04c4949dd55cbf44786000a8f8512",
+    "evaluator_sha256": "d7881757dd2524f19d06aefd4eec40ee1d03e357af6fad76ad3325fc4de1c90d",
+    "prompt_sha256": "62d14b6f6c294e2f0e45433f43fdcc1d80af3129c2bd3352a9dc6f9994b79e4b",
+    "matching": "exact(type,table,column); case/quote normalization only",
+    "temperature": 0.0
+  },
+  "llm_configuration": {
+    "LLM_PROVIDER": "9router",
+    "LLM_MODEL": null,
+    "ACTIVE_LLM_MODEL": "CV/gpt-5.6-terra",
+    "9Router_MODEL": "CV/gpt-5.6-terra",
+    "OPENROUTER_MODEL": "",
+    "GROQ_MODEL": null,
+    "OMNIROUTE_MODEL": "antigravity/gemini-3.5-flash-high",
+    "LLM_TIMEOUT": "600"
+  }
+}

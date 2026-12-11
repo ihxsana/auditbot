@@ -1,0 +1,47 @@
+{
+  "schema_id": "V2-11",
+  "issues": [
+    {
+      "id": "V2-11-I-001",
+      "type": "missing_primary_key",
+      "table": "parking_spaces",
+      "column": null,
+      "rationale": "Table parking_spaces does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-11-I-002",
+      "type": "missing_primary_key",
+      "table": "building_inspections",
+      "column": null,
+      "rationale": "Table building_inspections does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-11-I-003",
+      "type": "missing_primary_key",
+      "table": "owner_communications",
+      "column": null,
+      "rationale": "Table owner_communications does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-11-I-004",
+      "type": "invalid_foreign_key_target",
+      "table": "parking_spaces",
+      "column": "assigned_to_unit",
+      "rationale": "Foreign key references column unit_number on table units which is not a primary key or unique constraint on that table."
+    },
+    {
+      "id": "V2-11-I-005",
+      "type": "invalid_foreign_key_target",
+      "table": "building_inspections",
+      "column": "inspector_license",
+      "rationale": "Foreign key references table inspector_licenses which does not exist in this DDL."
+    },
+    {
+      "id": "V2-11-I-006",
+      "type": "duplicate_index",
+      "table": "utility_readings",
+      "column": "unit_id",
+      "rationale": "Secondary indexes idx_utility_readings_unit and idx_utility_readings_unit_dup on table utility_readings have identical key column order (unit_id)."
+    }
+  ]
+}

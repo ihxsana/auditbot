@@ -1,0 +1,40 @@
+{
+  "schema_id": "V2-05",
+  "issues": [
+    {
+      "id": "V2-05-I-001",
+      "type": "missing_primary_key",
+      "table": "staff",
+      "column": null,
+      "rationale": "Table staff does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-05-I-002",
+      "type": "invalid_foreign_key_target",
+      "table": "appointments",
+      "column": "referral_source_id",
+      "rationale": "Foreign key references table referral_sources which does not exist in this DDL."
+    },
+    {
+      "id": "V2-05-I-003",
+      "type": "invalid_foreign_key_target",
+      "table": "doctors",
+      "column": "certification_body_id",
+      "rationale": "Foreign key references table certification_bodies which does not exist in this DDL."
+    },
+    {
+      "id": "V2-05-I-004",
+      "type": "duplicate_index",
+      "table": "appointments",
+      "column": "appointment_date",
+      "rationale": "Secondary indexes idx_appointments_date and idx_appointments_date_alt on table appointments have identical key column order (appointment_date)."
+    },
+    {
+      "id": "V2-05-I-005",
+      "type": "duplicate_index",
+      "table": "medical_records",
+      "column": "patient_id",
+      "rationale": "Secondary indexes idx_medical_records_patient and idx_medical_records_patient_dup on table medical_records have identical key column order (patient_id)."
+    }
+  ]
+}

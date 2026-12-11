@@ -1,0 +1,54 @@
+{
+  "schema_id": "V2-12",
+  "issues": [
+    {
+      "id": "V2-12-I-001",
+      "type": "invalid_foreign_key_target",
+      "table": "meter_readings",
+      "column": "reader_id",
+      "rationale": "Foreign key references table field_readers which does not exist in this DDL."
+    },
+    {
+      "id": "V2-12-I-002",
+      "type": "invalid_foreign_key_target",
+      "table": "maintenance_logs",
+      "column": "performed_by",
+      "rationale": "Foreign key references table crews which does not exist in this DDL."
+    },
+    {
+      "id": "V2-12-I-003",
+      "type": "invalid_foreign_key_target",
+      "table": "electricity_bills",
+      "column": "connection_id",
+      "rationale": "Foreign key references column connection_type on table customer_connections which is not a primary key or unique constraint on that table."
+    },
+    {
+      "id": "V2-12-I-004",
+      "type": "invalid_foreign_key_target",
+      "table": "load_forecasts",
+      "column": "segment_id",
+      "rationale": "Foreign key references column segment_name on table grid_segments which is not a primary key or unique constraint on that table."
+    },
+    {
+      "id": "V2-12-I-005",
+      "type": "missing_primary_key",
+      "table": "outages",
+      "column": null,
+      "rationale": "Table outages does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-12-I-006",
+      "type": "missing_primary_key",
+      "table": "load_forecasts",
+      "column": null,
+      "rationale": "Table load_forecasts does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-12-I-007",
+      "type": "duplicate_index",
+      "table": "maintenance_logs",
+      "column": "maintenance_type",
+      "rationale": "Secondary indexes idx_maintenance_logs_type and idx_maintenance_logs_type_dup on table maintenance_logs have identical key column order (maintenance_type)."
+    }
+  ]
+}

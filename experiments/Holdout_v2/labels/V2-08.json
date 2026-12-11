@@ -1,0 +1,40 @@
+{
+  "schema_id": "V2-08",
+  "issues": [
+    {
+      "id": "V2-08-I-001",
+      "type": "invalid_foreign_key_target",
+      "table": "purchase_orders",
+      "column": "currency_code",
+      "rationale": "Foreign key references table currency_codes which does not exist in this DDL."
+    },
+    {
+      "id": "V2-08-I-002",
+      "type": "invalid_foreign_key_target",
+      "table": "shipments",
+      "column": "provider_id",
+      "rationale": "Foreign key references table logistics_providers which does not exist in this DDL."
+    },
+    {
+      "id": "V2-08-I-003",
+      "type": "invalid_foreign_key_target",
+      "table": "inventory_movement_summary",
+      "column": "product_id",
+      "rationale": "Foreign key references column category_id on table products which is not a primary key or unique constraint on that table."
+    },
+    {
+      "id": "V2-08-I-004",
+      "type": "missing_primary_key",
+      "table": "stock_alerts",
+      "column": null,
+      "rationale": "Table stock_alerts does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-08-I-005",
+      "type": "duplicate_index",
+      "table": "inventory_transactions",
+      "column": "product_id",
+      "rationale": "Secondary indexes idx_inventory_transactions_product and idx_inventory_txn_product_dup on table inventory_transactions have identical key column order (product_id)."
+    }
+  ]
+}

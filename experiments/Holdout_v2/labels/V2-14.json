@@ -1,0 +1,61 @@
+{
+  "schema_id": "V2-14",
+  "issues": [
+    {
+      "id": "V2-14-I-001",
+      "type": "missing_primary_key",
+      "table": "customer_wallets",
+      "column": null,
+      "rationale": "Table customer_wallets does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-14-I-002",
+      "type": "missing_primary_key",
+      "table": "settlement_batches",
+      "column": null,
+      "rationale": "Table settlement_batches does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-14-I-003",
+      "type": "missing_primary_key",
+      "table": "fraud_detections",
+      "column": null,
+      "rationale": "Table fraud_detections does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-14-I-004",
+      "type": "missing_primary_key",
+      "table": "kyc_documents",
+      "column": null,
+      "rationale": "Table kyc_documents does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-14-I-005",
+      "type": "missing_primary_key",
+      "table": "fee_configurations",
+      "column": null,
+      "rationale": "Table fee_configurations does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-14-I-006",
+      "type": "invalid_foreign_key_target",
+      "table": "settlement_items",
+      "column": "batch_id",
+      "rationale": "Foreign key references settlement_batches(batch_id) but settlement_batches table does not have a PRIMARY KEY, so batch_id is not a valid candidate key."
+    },
+    {
+      "id": "V2-14-I-007",
+      "type": "duplicate_index",
+      "table": "payment_transactions",
+      "column": "merchant_id",
+      "rationale": "Secondary indexes idx_payment_transactions_merchant and idx_payment_transactions_merchant_alt on table payment_transactions have identical key column order (merchant_id)."
+    },
+    {
+      "id": "V2-14-I-008",
+      "type": "duplicate_index",
+      "table": "merchant_accounts",
+      "column": "merchant_id",
+      "rationale": "Secondary indexes idx_merchant_accounts_merchant and idx_merchant_accounts_merchant_dup on table merchant_accounts have identical key column order (merchant_id)."
+    }
+  ]
+}

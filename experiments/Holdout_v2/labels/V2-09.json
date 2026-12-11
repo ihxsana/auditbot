@@ -1,0 +1,47 @@
+{
+  "schema_id": "V2-09",
+  "issues": [
+    {
+      "id": "V2-09-I-001",
+      "type": "missing_primary_key",
+      "table": "store_expenses",
+      "column": null,
+      "rationale": "Table store_expenses does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-09-I-002",
+      "type": "invalid_foreign_key_target",
+      "table": "inventory_transfers",
+      "column": "product_id",
+      "rationale": "Foreign key references column product_name on table products which is not a primary key or unique constraint on that table."
+    },
+    {
+      "id": "V2-09-I-003",
+      "type": "invalid_foreign_key_target",
+      "table": "customer_loyalty",
+      "column": "referred_by_store",
+      "rationale": "Foreign key references column store_name on table stores which is not a primary key or unique constraint on that table."
+    },
+    {
+      "id": "V2-09-I-004",
+      "type": "invalid_foreign_key_target",
+      "table": "store_staff",
+      "column": "certification_id",
+      "rationale": "Foreign key references table certification_bodies which does not exist in this DDL."
+    },
+    {
+      "id": "V2-09-I-005",
+      "type": "invalid_foreign_key_target",
+      "table": "royalty_payments",
+      "column": "tax_authority_code",
+      "rationale": "Foreign key references table tax_authorities which does not exist in this DDL."
+    },
+    {
+      "id": "V2-09-I-006",
+      "type": "duplicate_index",
+      "table": "inventory_transfers",
+      "column": "product_id",
+      "rationale": "Secondary indexes idx_inventory_xfer_product and idx_inventory_xfer_product_dup on table inventory_transfers have identical key column order (product_id)."
+    }
+  ]
+}

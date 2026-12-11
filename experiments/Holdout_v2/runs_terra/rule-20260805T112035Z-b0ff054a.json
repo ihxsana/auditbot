@@ -1,0 +1,2084 @@
+{
+  "artifact_id": "rule-20260805T112035Z-b0ff054a",
+  "status": "completed",
+  "started_at": "2026-08-05T11:20:35.152818+00:00",
+  "mode": "rule",
+  "repetitions_requested": 1,
+  "sealed_manifest_path": "/home/ihxsan/projects/DB-Doc/auditbot/experiments/Holdout_v2/manifest.terra.sealed.json",
+  "sealed_manifest_sha256": "30cec79214cc942343fac13b62402432b243c3b94849cdd69348a83aa5be55a8",
+  "reference_baseline": {
+    "catalog_id": "postgresql-reference-rule-catalog",
+    "catalog_version": "1.0.0",
+    "freeze_manifest_sha256": "c8cdab6240cd499341a9edd3ed0ee21b133dd222cd1a01571856ca0d905f3e2a"
+  },
+  "experiment_implementation": {
+    "runner_sha256": "53d60f1aef21b920577fadd4df989b92cce04c4949dd55cbf44786000a8f8512",
+    "evaluator_sha256": "d7881757dd2524f19d06aefd4eec40ee1d03e357af6fad76ad3325fc4de1c90d",
+    "prompt_sha256": "62d14b6f6c294e2f0e45433f43fdcc1d80af3129c2bd3352a9dc6f9994b79e4b",
+    "matching": "exact(type,table,column); case/quote normalization only",
+    "temperature": 0.0
+  },
+  "llm_configuration": {
+    "LLM_PROVIDER": "9router",
+    "LLM_MODEL": null,
+    "ACTIVE_LLM_MODEL": "CV/gpt-5.6-terra",
+    "9Router_MODEL": "CV/gpt-5.6-terra",
+    "OPENROUTER_MODEL": "",
+    "GROQ_MODEL": null,
+    "OMNIROUTE_MODEL": "antigravity/gemini-3.5-flash-high",
+    "LLM_TIMEOUT": "600"
+  },
+  "runs": [
+    {
+      "repetition": 1,
+      "schema_id": "V2-01",
+      "family": "Logistik Multimoda",
+      "status": "completed",
+      "detected_issues": [],
+      "score": {
+        "schema_id": "V2-01",
+        "expected": 0,
+        "detected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "true_positive_details": [],
+        "false_positive_details": [],
+        "false_negative_details": [],
+        "duration_s": 0.003009748994372785
+      },
+      "trace": {}
+    },
+    {
+      "repetition": 1,
+      "schema_id": "V2-02",
+      "family": "Perbankan Koperasi",
+      "status": "completed",
+      "detected_issues": [
+        {
+          "type": "missing_primary_key",
+          "table": "audit_logs",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'audit_logs' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "fee_configurations",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'fee_configurations' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "duplicate_index",
+          "table": "loan_installments",
+          "column": "loan_id",
+          "severity": "warning",
+          "reason": "Secondary indexes idx_loan_installments_loan, idx_loan_installments_loan_dup duplicate the exact key sequence on 'loan_installments(loan_id)'.",
+          "rule_id": "R-B02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/",
+            "https://github.com/tushartushar/DbDeo"
+          ]
+        },
+        {
+          "type": "duplicate_index",
+          "table": "transactions",
+          "column": "account_id",
+          "severity": "warning",
+          "reason": "Secondary indexes idx_transactions_account, idx_transactions_account_dup duplicate the exact key sequence on 'transactions(account_id)'.",
+          "rule_id": "R-B02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/",
+            "https://github.com/tushartushar/DbDeo"
+          ]
+        }
+      ],
+      "score": {
+        "schema_id": "V2-02",
+        "expected": 4,
+        "detected": 4,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "true_positive_details": [
+          {
+            "type": "missing_primary_key",
+            "table": "audit_logs",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'audit_logs' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "fee_configurations",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'fee_configurations' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "duplicate_index",
+            "table": "loan_installments",
+            "column": "loan_id",
+            "severity": "warning",
+            "reason": "Secondary indexes idx_loan_installments_loan, idx_loan_installments_loan_dup duplicate the exact key sequence on 'loan_installments(loan_id)'.",
+            "rule_id": "R-B02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/",
+              "https://github.com/tushartushar/DbDeo"
+            ]
+          },
+          {
+            "type": "duplicate_index",
+            "table": "transactions",
+            "column": "account_id",
+            "severity": "warning",
+            "reason": "Secondary indexes idx_transactions_account, idx_transactions_account_dup duplicate the exact key sequence on 'transactions(account_id)'.",
+            "rule_id": "R-B02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/",
+              "https://github.com/tushartushar/DbDeo"
+            ]
+          }
+        ],
+        "false_positive_details": [],
+        "false_negative_details": [],
+        "duration_s": 0.003972585021983832
+      },
+      "trace": {}
+    },
+    {
+      "repetition": 1,
+      "schema_id": "V2-03",
+      "family": "Manufaktur Otomotif",
+      "status": "completed",
+      "detected_issues": [
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "purchase_orders",
+          "column": "currency_id",
+          "severity": "error",
+          "reason": "Foreign key 'purchase_orders.currency_id' references absent table 'currencies'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "suppliers",
+          "column": "country_id",
+          "severity": "error",
+          "reason": "Foreign key 'suppliers.country_id' references absent table 'countries'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "suppliers",
+          "column": "rating_id",
+          "severity": "error",
+          "reason": "Foreign key 'suppliers.rating_id' references absent table 'supplier_ratings'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "downtime_logs",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'downtime_logs' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "duplicate_index",
+          "table": "downtime_logs",
+          "column": "line_id",
+          "severity": "warning",
+          "reason": "Secondary indexes idx_downtime_logs_line, idx_downtime_logs_line_alt duplicate the exact key sequence on 'downtime_logs(line_id)'.",
+          "rule_id": "R-B02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/",
+            "https://github.com/tushartushar/DbDeo"
+          ]
+        }
+      ],
+      "score": {
+        "schema_id": "V2-03",
+        "expected": 5,
+        "detected": 5,
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "true_positive_details": [
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "purchase_orders",
+            "column": "currency_id",
+            "severity": "error",
+            "reason": "Foreign key 'purchase_orders.currency_id' references absent table 'currencies'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "suppliers",
+            "column": "country_id",
+            "severity": "error",
+            "reason": "Foreign key 'suppliers.country_id' references absent table 'countries'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "suppliers",
+            "column": "rating_id",
+            "severity": "error",
+            "reason": "Foreign key 'suppliers.rating_id' references absent table 'supplier_ratings'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "downtime_logs",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'downtime_logs' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "duplicate_index",
+            "table": "downtime_logs",
+            "column": "line_id",
+            "severity": "warning",
+            "reason": "Secondary indexes idx_downtime_logs_line, idx_downtime_logs_line_alt duplicate the exact key sequence on 'downtime_logs(line_id)'.",
+            "rule_id": "R-B02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/",
+              "https://github.com/tushartushar/DbDeo"
+            ]
+          }
+        ],
+        "false_positive_details": [],
+        "false_negative_details": [],
+        "duration_s": 0.003716475999681279
+      },
+      "trace": {}
+    },
+    {
+      "repetition": 1,
+      "schema_id": "V2-04",
+      "family": "E-Commerce Marketplace",
+      "status": "completed",
+      "detected_issues": [],
+      "score": {
+        "schema_id": "V2-04",
+        "expected": 0,
+        "detected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "true_positive_details": [],
+        "false_positive_details": [],
+        "false_negative_details": [],
+        "duration_s": 0.0042133980023209006
+      },
+      "trace": {}
+    },
+    {
+      "repetition": 1,
+      "schema_id": "V2-05",
+      "family": "Klinik Jaringan",
+      "status": "completed",
+      "detected_issues": [
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "appointments",
+          "column": "referral_source_id",
+          "severity": "error",
+          "reason": "Foreign key 'appointments.referral_source_id' references absent table 'referral_sources'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "doctors",
+          "column": "certification_body_id",
+          "severity": "error",
+          "reason": "Foreign key 'doctors.certification_body_id' references absent table 'certification_bodies'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "nurse_assignments",
+          "column": "staff_id",
+          "severity": "error",
+          "reason": "Foreign key 'nurse_assignments.staff_id' references 'staff.staff_id', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+          "rule_id": "R-A02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "staff",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'staff' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "duplicate_index",
+          "table": "appointments",
+          "column": "appointment_date",
+          "severity": "warning",
+          "reason": "Secondary indexes idx_appointments_date, idx_appointments_date_alt duplicate the exact key sequence on 'appointments(appointment_date)'.",
+          "rule_id": "R-B02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/",
+            "https://github.com/tushartushar/DbDeo"
+          ]
+        },
+        {
+          "type": "duplicate_index",
+          "table": "medical_records",
+          "column": "patient_id",
+          "severity": "warning",
+          "reason": "Secondary indexes idx_medical_records_patient, idx_medical_records_patient_dup duplicate the exact key sequence on 'medical_records(patient_id)'.",
+          "rule_id": "R-B02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/",
+            "https://github.com/tushartushar/DbDeo"
+          ]
+        }
+      ],
+      "score": {
+        "schema_id": "V2-05",
+        "expected": 5,
+        "detected": 6,
+        "tp": 5,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.8333333333333334,
+        "recall": 1.0,
+        "f1": 0.9090909090909091,
+        "true_positive_details": [
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "appointments",
+            "column": "referral_source_id",
+            "severity": "error",
+            "reason": "Foreign key 'appointments.referral_source_id' references absent table 'referral_sources'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "doctors",
+            "column": "certification_body_id",
+            "severity": "error",
+            "reason": "Foreign key 'doctors.certification_body_id' references absent table 'certification_bodies'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "staff",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'staff' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "duplicate_index",
+            "table": "appointments",
+            "column": "appointment_date",
+            "severity": "warning",
+            "reason": "Secondary indexes idx_appointments_date, idx_appointments_date_alt duplicate the exact key sequence on 'appointments(appointment_date)'.",
+            "rule_id": "R-B02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/",
+              "https://github.com/tushartushar/DbDeo"
+            ]
+          },
+          {
+            "type": "duplicate_index",
+            "table": "medical_records",
+            "column": "patient_id",
+            "severity": "warning",
+            "reason": "Secondary indexes idx_medical_records_patient, idx_medical_records_patient_dup duplicate the exact key sequence on 'medical_records(patient_id)'.",
+            "rule_id": "R-B02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/",
+              "https://github.com/tushartushar/DbDeo"
+            ]
+          }
+        ],
+        "false_positive_details": [
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "nurse_assignments",
+            "column": "staff_id",
+            "severity": "error",
+            "reason": "Foreign key 'nurse_assignments.staff_id' references 'staff.staff_id', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+            "rule_id": "R-A02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          }
+        ],
+        "false_negative_details": [],
+        "duration_s": 0.004237005021423101
+      },
+      "trace": {}
+    },
+    {
+      "repetition": 1,
+      "schema_id": "V2-06",
+      "family": "Pelabuhan Container",
+      "status": "completed",
+      "detected_issues": [
+        {
+          "type": "missing_primary_key",
+          "table": "dangerous_goods",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'dangerous_goods' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "incident_reports",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'incident_reports' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        }
+      ],
+      "score": {
+        "schema_id": "V2-06",
+        "expected": 2,
+        "detected": 2,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "true_positive_details": [
+          {
+            "type": "missing_primary_key",
+            "table": "dangerous_goods",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'dangerous_goods' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "incident_reports",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'incident_reports' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          }
+        ],
+        "false_positive_details": [],
+        "false_negative_details": [],
+        "duration_s": 0.003280525008449331
+      },
+      "trace": {}
+    },
+    {
+      "repetition": 1,
+      "schema_id": "V2-07",
+      "family": "Asuransi Umum",
+      "status": "completed",
+      "detected_issues": [],
+      "score": {
+        "schema_id": "V2-07",
+        "expected": 0,
+        "detected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "true_positive_details": [],
+        "false_positive_details": [],
+        "false_negative_details": [],
+        "duration_s": 0.0029559019894804806
+      },
+      "trace": {}
+    },
+    {
+      "repetition": 1,
+      "schema_id": "V2-08",
+      "family": "Supply Chain Global",
+      "status": "completed",
+      "detected_issues": [
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "purchase_orders",
+          "column": "currency_code",
+          "severity": "error",
+          "reason": "Foreign key 'purchase_orders.currency_code' references absent table 'currency_codes'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "shipments",
+          "column": "provider_id",
+          "severity": "error",
+          "reason": "Foreign key 'shipments.provider_id' references absent table 'logistics_providers'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "inventory_movement_summary",
+          "column": "product_id",
+          "severity": "error",
+          "reason": "Foreign key 'inventory_movement_summary.product_id' references 'products.category_id', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+          "rule_id": "R-A02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "stock_alerts",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'stock_alerts' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "duplicate_index",
+          "table": "inventory_transactions",
+          "column": "product_id",
+          "severity": "warning",
+          "reason": "Secondary indexes idx_inventory_transactions_product, idx_inventory_txn_product_dup duplicate the exact key sequence on 'inventory_transactions(product_id)'.",
+          "rule_id": "R-B02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/",
+            "https://github.com/tushartushar/DbDeo"
+          ]
+        }
+      ],
+      "score": {
+        "schema_id": "V2-08",
+        "expected": 5,
+        "detected": 5,
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "true_positive_details": [
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "purchase_orders",
+            "column": "currency_code",
+            "severity": "error",
+            "reason": "Foreign key 'purchase_orders.currency_code' references absent table 'currency_codes'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "shipments",
+            "column": "provider_id",
+            "severity": "error",
+            "reason": "Foreign key 'shipments.provider_id' references absent table 'logistics_providers'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "inventory_movement_summary",
+            "column": "product_id",
+            "severity": "error",
+            "reason": "Foreign key 'inventory_movement_summary.product_id' references 'products.category_id', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+            "rule_id": "R-A02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "stock_alerts",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'stock_alerts' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "duplicate_index",
+            "table": "inventory_transactions",
+            "column": "product_id",
+            "severity": "warning",
+            "reason": "Secondary indexes idx_inventory_transactions_product, idx_inventory_txn_product_dup duplicate the exact key sequence on 'inventory_transactions(product_id)'.",
+            "rule_id": "R-B02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/",
+              "https://github.com/tushartushar/DbDeo"
+            ]
+          }
+        ],
+        "false_positive_details": [],
+        "false_negative_details": [],
+        "duration_s": 0.0021629220282193273
+      },
+      "trace": {}
+    },
+    {
+      "repetition": 1,
+      "schema_id": "V2-09",
+      "family": "Retail Franchise",
+      "status": "completed",
+      "detected_issues": [
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "royalty_payments",
+          "column": "tax_authority_code",
+          "severity": "error",
+          "reason": "Foreign key 'royalty_payments.tax_authority_code' references absent table 'tax_authorities'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "store_staff",
+          "column": "certification_id",
+          "severity": "error",
+          "reason": "Foreign key 'store_staff.certification_id' references absent table 'certification_bodies'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "customer_loyalty",
+          "column": "referred_by_store",
+          "severity": "error",
+          "reason": "Foreign key 'customer_loyalty.referred_by_store' references 'stores.store_name', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+          "rule_id": "R-A02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "inventory_transfers",
+          "column": "product_id",
+          "severity": "error",
+          "reason": "Foreign key 'inventory_transfers.product_id' references 'products.product_name', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+          "rule_id": "R-A02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "store_expenses",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'store_expenses' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "duplicate_index",
+          "table": "inventory_transfers",
+          "column": "product_id",
+          "severity": "warning",
+          "reason": "Secondary indexes idx_inventory_xfer_product, idx_inventory_xfer_product_dup duplicate the exact key sequence on 'inventory_transfers(product_id)'.",
+          "rule_id": "R-B02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/",
+            "https://github.com/tushartushar/DbDeo"
+          ]
+        }
+      ],
+      "score": {
+        "schema_id": "V2-09",
+        "expected": 6,
+        "detected": 6,
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "true_positive_details": [
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "royalty_payments",
+            "column": "tax_authority_code",
+            "severity": "error",
+            "reason": "Foreign key 'royalty_payments.tax_authority_code' references absent table 'tax_authorities'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "store_staff",
+            "column": "certification_id",
+            "severity": "error",
+            "reason": "Foreign key 'store_staff.certification_id' references absent table 'certification_bodies'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "customer_loyalty",
+            "column": "referred_by_store",
+            "severity": "error",
+            "reason": "Foreign key 'customer_loyalty.referred_by_store' references 'stores.store_name', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+            "rule_id": "R-A02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "inventory_transfers",
+            "column": "product_id",
+            "severity": "error",
+            "reason": "Foreign key 'inventory_transfers.product_id' references 'products.product_name', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+            "rule_id": "R-A02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "store_expenses",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'store_expenses' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "duplicate_index",
+            "table": "inventory_transfers",
+            "column": "product_id",
+            "severity": "warning",
+            "reason": "Secondary indexes idx_inventory_xfer_product, idx_inventory_xfer_product_dup duplicate the exact key sequence on 'inventory_transfers(product_id)'.",
+            "rule_id": "R-B02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/",
+              "https://github.com/tushartushar/DbDeo"
+            ]
+          }
+        ],
+        "false_positive_details": [],
+        "false_negative_details": [],
+        "duration_s": 0.0025008840020745993
+      },
+      "trace": {}
+    },
+    {
+      "repetition": 1,
+      "schema_id": "V2-10",
+      "family": "HR Enterprise",
+      "status": "completed",
+      "detected_issues": [],
+      "score": {
+        "schema_id": "V2-10",
+        "expected": 0,
+        "detected": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "true_positive_details": [],
+        "false_positive_details": [],
+        "false_negative_details": [],
+        "duration_s": 0.002282838977407664
+      },
+      "trace": {}
+    },
+    {
+      "repetition": 1,
+      "schema_id": "V2-11",
+      "family": "Property Management",
+      "status": "completed",
+      "detected_issues": [
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "building_inspections",
+          "column": "inspector_license",
+          "severity": "error",
+          "reason": "Foreign key 'building_inspections.inspector_license' references absent table 'inspector_licenses'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "building_inspections",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'building_inspections' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "owner_communications",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'owner_communications' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "parking_spaces",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'parking_spaces' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "duplicate_index",
+          "table": "utility_readings",
+          "column": "unit_id",
+          "severity": "warning",
+          "reason": "Secondary indexes idx_utility_readings_unit, idx_utility_readings_unit_dup duplicate the exact key sequence on 'utility_readings(unit_id)'.",
+          "rule_id": "R-B02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/",
+            "https://github.com/tushartushar/DbDeo"
+          ]
+        }
+      ],
+      "score": {
+        "schema_id": "V2-11",
+        "expected": 6,
+        "detected": 5,
+        "tp": 5,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.8333333333333334,
+        "f1": 0.9090909090909091,
+        "true_positive_details": [
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "building_inspections",
+            "column": "inspector_license",
+            "severity": "error",
+            "reason": "Foreign key 'building_inspections.inspector_license' references absent table 'inspector_licenses'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "building_inspections",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'building_inspections' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "owner_communications",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'owner_communications' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "parking_spaces",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'parking_spaces' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "duplicate_index",
+            "table": "utility_readings",
+            "column": "unit_id",
+            "severity": "warning",
+            "reason": "Secondary indexes idx_utility_readings_unit, idx_utility_readings_unit_dup duplicate the exact key sequence on 'utility_readings(unit_id)'.",
+            "rule_id": "R-B02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/",
+              "https://github.com/tushartushar/DbDeo"
+            ]
+          }
+        ],
+        "false_positive_details": [],
+        "false_negative_details": [
+          {
+            "id": "V2-11-I-004",
+            "type": "invalid_foreign_key_target",
+            "table": "parking_spaces",
+            "column": "assigned_to_unit",
+            "rationale": "Foreign key references column unit_number on table units which is not a primary key or unique constraint on that table."
+          }
+        ],
+        "duration_s": 0.002549842989537865
+      },
+      "trace": {}
+    },
+    {
+      "repetition": 1,
+      "schema_id": "V2-12",
+      "family": "Energy Grid Management",
+      "status": "completed",
+      "detected_issues": [
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "maintenance_logs",
+          "column": "performed_by",
+          "severity": "error",
+          "reason": "Foreign key 'maintenance_logs.performed_by' references absent table 'crews'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "meter_readings",
+          "column": "reader_id",
+          "severity": "error",
+          "reason": "Foreign key 'meter_readings.reader_id' references absent table 'field_readers'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "electricity_bills",
+          "column": "connection_id",
+          "severity": "error",
+          "reason": "Foreign key 'electricity_bills.connection_id' references 'customer_connections.connection_type', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+          "rule_id": "R-A02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "load_forecasts",
+          "column": "segment_id",
+          "severity": "error",
+          "reason": "Foreign key 'load_forecasts.segment_id' references 'grid_segments.segment_name', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+          "rule_id": "R-A02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "load_forecasts",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'load_forecasts' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "outages",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'outages' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "duplicate_index",
+          "table": "maintenance_logs",
+          "column": "maintenance_type",
+          "severity": "warning",
+          "reason": "Secondary indexes idx_maintenance_logs_type, idx_maintenance_logs_type_dup duplicate the exact key sequence on 'maintenance_logs(maintenance_type)'.",
+          "rule_id": "R-B02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/",
+            "https://github.com/tushartushar/DbDeo"
+          ]
+        }
+      ],
+      "score": {
+        "schema_id": "V2-12",
+        "expected": 7,
+        "detected": 7,
+        "tp": 7,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "true_positive_details": [
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "maintenance_logs",
+            "column": "performed_by",
+            "severity": "error",
+            "reason": "Foreign key 'maintenance_logs.performed_by' references absent table 'crews'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "meter_readings",
+            "column": "reader_id",
+            "severity": "error",
+            "reason": "Foreign key 'meter_readings.reader_id' references absent table 'field_readers'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "electricity_bills",
+            "column": "connection_id",
+            "severity": "error",
+            "reason": "Foreign key 'electricity_bills.connection_id' references 'customer_connections.connection_type', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+            "rule_id": "R-A02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "load_forecasts",
+            "column": "segment_id",
+            "severity": "error",
+            "reason": "Foreign key 'load_forecasts.segment_id' references 'grid_segments.segment_name', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+            "rule_id": "R-A02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "load_forecasts",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'load_forecasts' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "outages",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'outages' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "duplicate_index",
+            "table": "maintenance_logs",
+            "column": "maintenance_type",
+            "severity": "warning",
+            "reason": "Secondary indexes idx_maintenance_logs_type, idx_maintenance_logs_type_dup duplicate the exact key sequence on 'maintenance_logs(maintenance_type)'.",
+            "rule_id": "R-B02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/",
+              "https://github.com/tushartushar/DbDeo"
+            ]
+          }
+        ],
+        "false_positive_details": [],
+        "false_negative_details": [],
+        "duration_s": 0.002555640006903559
+      },
+      "trace": {}
+    },
+    {
+      "repetition": 1,
+      "schema_id": "V2-13",
+      "family": "Travel & Booking Platform",
+      "status": "completed",
+      "detected_issues": [
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "flights",
+          "column": "airline_id",
+          "severity": "error",
+          "reason": "Foreign key 'flights.airline_id' references absent table 'airlines'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "payments",
+          "column": "currency_code",
+          "severity": "error",
+          "reason": "Foreign key 'payments.currency_code' references absent table 'currency_rates'.",
+          "rule_id": "R-A01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "booking_hotels",
+          "column": "hotel_id",
+          "severity": "error",
+          "reason": "Foreign key 'booking_hotels.hotel_id' references 'hotels.hotel_name', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+          "rule_id": "R-A02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "invalid_foreign_key_target",
+          "table": "visa_applications",
+          "column": "agent_id",
+          "severity": "error",
+          "reason": "Foreign key 'visa_applications.agent_id' references 'travel_agents.agent_name', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+          "rule_id": "R-A02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.postgresql.org/docs/current/ddl-constraints.html"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "customer_feedback",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'customer_feedback' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "duplicate_index",
+          "table": "travel_documents",
+          "column": "customer_id",
+          "severity": "warning",
+          "reason": "Secondary indexes idx_travel_docs_customer, idx_travel_docs_customer_dup duplicate the exact key sequence on 'travel_documents(customer_id)'.",
+          "rule_id": "R-B02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/",
+            "https://github.com/tushartushar/DbDeo"
+          ]
+        }
+      ],
+      "score": {
+        "schema_id": "V2-13",
+        "expected": 6,
+        "detected": 6,
+        "tp": 6,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "true_positive_details": [
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "flights",
+            "column": "airline_id",
+            "severity": "error",
+            "reason": "Foreign key 'flights.airline_id' references absent table 'airlines'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "payments",
+            "column": "currency_code",
+            "severity": "error",
+            "reason": "Foreign key 'payments.currency_code' references absent table 'currency_rates'.",
+            "rule_id": "R-A01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "booking_hotels",
+            "column": "hotel_id",
+            "severity": "error",
+            "reason": "Foreign key 'booking_hotels.hotel_id' references 'hotels.hotel_name', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+            "rule_id": "R-A02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "invalid_foreign_key_target",
+            "table": "visa_applications",
+            "column": "agent_id",
+            "severity": "error",
+            "reason": "Foreign key 'visa_applications.agent_id' references 'travel_agents.agent_name', which has no PRIMARY KEY or non-partial UNIQUE constraint/index in the supplied DDL.",
+            "rule_id": "R-A02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.postgresql.org/docs/current/ddl-constraints.html"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "customer_feedback",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'customer_feedback' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "duplicate_index",
+            "table": "travel_documents",
+            "column": "customer_id",
+            "severity": "warning",
+            "reason": "Secondary indexes idx_travel_docs_customer, idx_travel_docs_customer_dup duplicate the exact key sequence on 'travel_documents(customer_id)'.",
+            "rule_id": "R-B02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/",
+              "https://github.com/tushartushar/DbDeo"
+            ]
+          }
+        ],
+        "false_positive_details": [],
+        "false_negative_details": [],
+        "duration_s": 0.0027506379992701113
+      },
+      "trace": {}
+    },
+    {
+      "repetition": 1,
+      "schema_id": "V2-14",
+      "family": "Fintech Payment Gateway",
+      "status": "completed",
+      "detected_issues": [
+        {
+          "type": "missing_primary_key",
+          "table": "customer_wallets",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'customer_wallets' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "fee_configurations",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'fee_configurations' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "fraud_detections",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'fraud_detections' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "kyc_documents",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'kyc_documents' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "missing_primary_key",
+          "table": "settlement_batches",
+          "column": null,
+          "severity": "warning",
+          "reason": "Table 'settlement_batches' does not declare a PRIMARY KEY.",
+          "rule_id": "R-B01",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/"
+          ]
+        },
+        {
+          "type": "duplicate_index",
+          "table": "merchant_accounts",
+          "column": "merchant_id",
+          "severity": "warning",
+          "reason": "Secondary indexes idx_merchant_accounts_merchant, idx_merchant_accounts_merchant_dup duplicate the exact key sequence on 'merchant_accounts(merchant_id)'.",
+          "rule_id": "R-B02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/",
+            "https://github.com/tushartushar/DbDeo"
+          ]
+        },
+        {
+          "type": "duplicate_index",
+          "table": "payment_transactions",
+          "column": "merchant_id",
+          "severity": "warning",
+          "reason": "Secondary indexes idx_payment_transactions_merchant, idx_payment_transactions_merchant_alt duplicate the exact key sequence on 'payment_transactions(merchant_id)'.",
+          "rule_id": "R-B02",
+          "origin": "rule",
+          "origins": [
+            "rule"
+          ],
+          "evidence_urls": [
+            "https://www.skeema.io/docs/commands/lint/",
+            "https://github.com/tushartushar/DbDeo"
+          ]
+        }
+      ],
+      "score": {
+        "schema_id": "V2-14",
+        "expected": 8,
+        "detected": 7,
+        "tp": 7,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.875,
+        "f1": 0.9333333333333333,
+        "true_positive_details": [
+          {
+            "type": "missing_primary_key",
+            "table": "customer_wallets",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'customer_wallets' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "fee_configurations",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'fee_configurations' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "fraud_detections",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'fraud_detections' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "kyc_documents",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'kyc_documents' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "missing_primary_key",
+            "table": "settlement_batches",
+            "column": null,
+            "severity": "warning",
+            "reason": "Table 'settlement_batches' does not declare a PRIMARY KEY.",
+            "rule_id": "R-B01",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/"
+            ]
+          },
+          {
+            "type": "duplicate_index",
+            "table": "merchant_accounts",
+            "column": "merchant_id",
+            "severity": "warning",
+            "reason": "Secondary indexes idx_merchant_accounts_merchant, idx_merchant_accounts_merchant_dup duplicate the exact key sequence on 'merchant_accounts(merchant_id)'.",
+            "rule_id": "R-B02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/",
+              "https://github.com/tushartushar/DbDeo"
+            ]
+          },
+          {
+            "type": "duplicate_index",
+            "table": "payment_transactions",
+            "column": "merchant_id",
+            "severity": "warning",
+            "reason": "Secondary indexes idx_payment_transactions_merchant, idx_payment_transactions_merchant_alt duplicate the exact key sequence on 'payment_transactions(merchant_id)'.",
+            "rule_id": "R-B02",
+            "origin": "rule",
+            "origins": [
+              "rule"
+            ],
+            "evidence_urls": [
+              "https://www.skeema.io/docs/commands/lint/",
+              "https://github.com/tushartushar/DbDeo"
+            ]
+          }
+        ],
+        "false_positive_details": [],
+        "false_negative_details": [
+          {
+            "id": "V2-14-I-006",
+            "type": "invalid_foreign_key_target",
+            "table": "settlement_items",
+            "column": "batch_id",
+            "rationale": "Foreign key references settlement_batches(batch_id) but settlement_batches table does not have a PRIMARY KEY, so batch_id is not a valid candidate key."
+          }
+        ],
+        "duration_s": 0.0030131019884720445
+      },
+      "trace": {}
+    }
+  ],
+  "summary": {
+    "schemas": 14,
+    "tp": 52,
+    "fp": 1,
+    "fn": 2,
+    "micro_precision": 0.9811320754716981,
+    "micro_recall": 0.9629629629629629,
+    "micro_f1": 0.9719626168224299,
+    "macro_f1": 0.6965367965367966,
+    "per_type": {
+      "duplicate_index": {
+        "tp": 12,
+        "fp": 0,
+        "fn": 0
+      },
+      "invalid_foreign_key_target": {
+        "tp": 21,
+        "fp": 1,
+        "fn": 2
+      },
+      "missing_primary_key": {
+        "tp": 19,
+        "fp": 0,
+        "fn": 0
+      }
+    },
+    "successful_case_runs": 14,
+    "failed_case_runs": 0,
+    "repetition_summaries": [
+      {
+        "schemas": 14,
+        "tp": 52,
+        "fp": 1,
+        "fn": 2,
+        "micro_precision": 0.9811320754716981,
+        "micro_recall": 0.9629629629629629,
+        "micro_f1": 0.9719626168224299,
+        "macro_f1": 0.6965367965367966,
+        "per_type": {
+          "duplicate_index": {
+            "tp": 12,
+            "fp": 0,
+            "fn": 0
+          },
+          "invalid_foreign_key_target": {
+            "tp": 21,
+            "fp": 1,
+            "fn": 2
+          },
+          "missing_primary_key": {
+            "tp": 19,
+            "fp": 0,
+            "fn": 0
+          }
+        },
+        "repetition": 1,
+        "schema_bootstrap_micro_f1": {
+          "estimate": 0.9719626168224299,
+          "lower": 0.9454545454545454,
+          "upper": 1.0,
+          "confidence_level": 0.95,
+          "iterations": 2000,
+          "seed": 20260804,
+          "resampling_unit": "schema"
+        }
+      }
+    ],
+    "schema_bootstrap_micro_f1": {
+      "estimate": 0.9719626168224299,
+      "lower": 0.9454545454545454,
+      "upper": 1.0,
+      "confidence_level": 0.95,
+      "iterations": 2000,
+      "seed": 20260804,
+      "resampling_unit": "schema"
+    }
+  },
+  "finished_at": "2026-08-05T11:20:35.153076+00:00"
+}

@@ -1,0 +1,40 @@
+{
+  "schema_id": "V2-03",
+  "issues": [
+    {
+      "id": "V2-03-I-001",
+      "type": "invalid_foreign_key_target",
+      "table": "purchase_orders",
+      "column": "currency_id",
+      "rationale": "Foreign key references table currencies which does not exist in this DDL."
+    },
+    {
+      "id": "V2-03-I-002",
+      "type": "invalid_foreign_key_target",
+      "table": "suppliers",
+      "column": "country_id",
+      "rationale": "Foreign key references table countries which does not exist in this DDL."
+    },
+    {
+      "id": "V2-03-I-003",
+      "type": "invalid_foreign_key_target",
+      "table": "suppliers",
+      "column": "rating_id",
+      "rationale": "Foreign key references table supplier_ratings which does not exist in this DDL."
+    },
+    {
+      "id": "V2-03-I-004",
+      "type": "missing_primary_key",
+      "table": "downtime_logs",
+      "column": null,
+      "rationale": "Table downtime_logs does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-03-I-005",
+      "type": "duplicate_index",
+      "table": "downtime_logs",
+      "column": "line_id",
+      "rationale": "Secondary indexes idx_downtime_logs_line and idx_downtime_logs_line_alt on table downtime_logs have identical key column order (line_id)."
+    }
+  ]
+}

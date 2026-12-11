@@ -1,6 +1,36 @@
-/.env
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Python & Virtual Environments
+.venv/
+venv/
+env/
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# SQLite & Databases
 *.db
+*.sqlite
+*.sqlite3
+
+# IDE & OS
 .vscode/
 .idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Temporary & Logs
+*.log
+*.bak*
+*.tmp
+.cache/
+.pytest_cache/

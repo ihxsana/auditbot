@@ -1,0 +1,86 @@
+{
+  "catalog_id": "postgresql-reference-rule-catalog",
+  "version": "1.0.0",
+  "scope": "DDL schema analysis for controlled comparative evaluation; excludes INSERT data quality, workload-dependent tuning, and organization-specific conventions.",
+  "rules": [
+    {
+      "id": "R-A01",
+      "name": "foreign-key-target-table-exists",
+      "tier": "A",
+      "default_profile": "core",
+      "severity": "error",
+      "issue_type": "invalid_foreign_key_target",
+      "evidence": [
+        {
+          "citation": "PostgreSQL Documentation, Constraints: Foreign Keys",
+          "url": "https://www.postgresql.org/docs/current/ddl-constraints.html"
+        }
+      ],
+      "limitations": "Checks only target tables declared in the supplied DDL. Cross-schema or externally managed tables need an explicit schema inventory."
+    },
+    {
+      "id": "R-A02",
+      "name": "foreign-key-target-has-candidate-key",
+      "tier": "A",
+      "default_profile": "core",
+      "severity": "error",
+      "issue_type": "invalid_foreign_key_target",
+      "evidence": [
+        {
+          "citation": "PostgreSQL Documentation, Constraints: Foreign Keys",
+          "url": "https://www.postgresql.org/docs/current/ddl-constraints.html"
+        }
+      ],
+      "limitations": "Supports single-column references in v1, including non-partial unique indexes. Composite references require a later parser extension."
+    },
+    {
+      "id": "R-B01",
+      "name": "table-has-primary-key",
+      "tier": "B",
+      "default_profile": "core",
+      "severity": "warning",
+      "issue_type": "missing_primary_key",
+      "evidence": [
+        {
+          "citation": "Skeema lint-pk rule",
+          "url": "https://www.skeema.io/docs/commands/lint/"
+        }
+      ],
+      "limitations": "Some staging, append-only, external, or view-like tables intentionally lack a primary key; findings require architectural review."
+    },
+    {
+      "id": "R-B02",
+      "name": "exact-duplicate-secondary-index",
+      "tier": "B",
+      "default_profile": "core",
+      "severity": "warning",
+      "issue_type": "duplicate_index",
+      "evidence": [
+        {
+          "citation": "Skeema lint-dupe-index rule",
+          "url": "https://www.skeema.io/docs/commands/lint/"
+        },
+        {
+          "citation": "DbDeo database smell detector",
+          "url": "https://github.com/tushartushar/DbDeo"
+        }
+      ],
+      "limitations": "Detects only syntactically exact duplicate secondary indexes. It does not infer redundancy between prefix, partial, expression, or operator-class indexes."
+    },
+    {
+      "id": "R-C01",
+      "name": "foreign-key-referencing-column-index",
+      "tier": "C",
+      "default_profile": "advisory",
+      "severity": "advisory",
+      "issue_type": "foreign_key_index_advisory",
+      "evidence": [
+        {
+          "citation": "PostgreSQL Documentation, Constraints: Foreign Keys",
+          "url": "https://www.postgresql.org/docs/current/ddl-constraints.html"
+        }
+      ],
+      "limitations": "PostgreSQL describes an index on referencing columns as often useful, not universally required. Workload, cardinality, and composite-index order must be assessed before applying a fix."
+    }
+  ]
+}

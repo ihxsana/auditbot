@@ -1,0 +1,47 @@
+{
+  "schema_id": "V2-13",
+  "issues": [
+    {
+      "id": "V2-13-I-001",
+      "type": "invalid_foreign_key_target",
+      "table": "flights",
+      "column": "airline_id",
+      "rationale": "Foreign key references table airlines which does not exist in this DDL."
+    },
+    {
+      "id": "V2-13-I-002",
+      "type": "invalid_foreign_key_target",
+      "table": "payments",
+      "column": "currency_code",
+      "rationale": "Foreign key references table currency_rates which does not exist in this DDL."
+    },
+    {
+      "id": "V2-13-I-003",
+      "type": "invalid_foreign_key_target",
+      "table": "booking_hotels",
+      "column": "hotel_id",
+      "rationale": "Foreign key references column hotel_name on table hotels which is not a primary key or unique constraint on that table."
+    },
+    {
+      "id": "V2-13-I-004",
+      "type": "invalid_foreign_key_target",
+      "table": "visa_applications",
+      "column": "agent_id",
+      "rationale": "Foreign key references column agent_name on table travel_agents which is not a primary key or unique constraint on that table."
+    },
+    {
+      "id": "V2-13-I-005",
+      "type": "missing_primary_key",
+      "table": "customer_feedback",
+      "column": null,
+      "rationale": "Table customer_feedback does not have an explicit PRIMARY KEY declaration."
+    },
+    {
+      "id": "V2-13-I-006",
+      "type": "duplicate_index",
+      "table": "travel_documents",
+      "column": "customer_id",
+      "rationale": "Secondary indexes idx_travel_docs_customer and idx_travel_docs_customer_dup on table travel_documents have identical key column order (customer_id)."
+    }
+  ]
+}

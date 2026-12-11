@@ -1,0 +1,1 @@
+"""Tests for the experiment-only reference rule catalog."""

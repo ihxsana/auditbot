@@ -1,0 +1,1 @@
+"""Versioned reference rule catalog for comparative evaluation."""

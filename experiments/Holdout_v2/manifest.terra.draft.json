@@ -1,0 +1,139 @@
+{
+  "dataset_id": "dbdoc-postgresql-holdout-v2-cv-gpt-5.6-terra",
+  "status": "draft",
+  "authoring_protocol": {
+    "author_role": "independent_dataset_author",
+    "purpose": "Blind comparative evaluation of frozen Rule-only, LLM-only, and Hybrid treatments.",
+    "allowed_issue_types": [
+      "invalid_foreign_key_target",
+      "missing_primary_key",
+      "duplicate_index"
+    ],
+    "forbidden_actions": [
+      "Do not run the evaluator before sealing.",
+      "Do not modify Rule Category V1.",
+      "Do not tune labels after evaluator output is observed."
+    ]
+  },
+  "cases": [
+    {
+      "schema_id": "V2-01",
+      "family": "Logistik Multimoda",
+      "ddl_file": "ddl/V2-01.sql",
+      "labels_file": "labels/V2-01.json",
+      "table_count": 16,
+      "issue_count": 0
+    },
+    {
+      "schema_id": "V2-02",
+      "family": "Perbankan Koperasi",
+      "ddl_file": "ddl/V2-02.sql",
+      "labels_file": "labels/V2-02.json",
+      "table_count": 28,
+      "issue_count": 4
+    },
+    {
+      "schema_id": "V2-03",
+      "family": "Manufaktur Otomotif",
+      "ddl_file": "ddl/V2-03.sql",
+      "labels_file": "labels/V2-03.json",
+      "table_count": 30,
+      "issue_count": 5
+    },
+    {
+      "schema_id": "V2-04",
+      "family": "E-Commerce Marketplace",
+      "ddl_file": "ddl/V2-04.sql",
+      "labels_file": "labels/V2-04.json",
+      "table_count": 30,
+      "issue_count": 0
+    },
+    {
+      "schema_id": "V2-05",
+      "family": "Klinik Jaringan",
+      "ddl_file": "ddl/V2-05.sql",
+      "labels_file": "labels/V2-05.json",
+      "table_count": 31,
+      "issue_count": 5
+    },
+    {
+      "schema_id": "V2-06",
+      "family": "Pelabuhan Container",
+      "ddl_file": "ddl/V2-06.sql",
+      "labels_file": "labels/V2-06.json",
+      "table_count": 25,
+      "issue_count": 2
+    },
+    {
+      "schema_id": "V2-07",
+      "family": "Asuransi Umum",
+      "ddl_file": "ddl/V2-07.sql",
+      "labels_file": "labels/V2-07.json",
+      "table_count": 20,
+      "issue_count": 0
+    },
+    {
+      "schema_id": "V2-08",
+      "family": "Supply Chain Global",
+      "ddl_file": "ddl/V2-08.sql",
+      "labels_file": "labels/V2-08.json",
+      "table_count": 24,
+      "issue_count": 3
+    },
+    {
+      "schema_id": "V2-09",
+      "family": "Retail Franchise",
+      "ddl_file": "ddl/V2-09.sql",
+      "labels_file": "labels/V2-09.json",
+      "table_count": 20,
+      "issue_count": 1
+    },
+    {
+      "schema_id": "V2-10",
+      "family": "HR Enterprise",
+      "ddl_file": "ddl/V2-10.sql",
+      "labels_file": "labels/V2-10.json",
+      "table_count": 23,
+      "issue_count": 4
+    },
+    {
+      "schema_id": "V2-11",
+      "family": "Property Management",
+      "ddl_file": "ddl/V2-11.sql",
+      "labels_file": "labels/V2-11.json",
+      "table_count": 21,
+      "issue_count": 3
+    },
+    {
+      "schema_id": "V2-12",
+      "family": "Energy Grid Management",
+      "ddl_file": "ddl/V2-12.sql",
+      "labels_file": "labels/V2-12.json",
+      "table_count": 21,
+      "issue_count": 4
+    },
+    {
+      "schema_id": "V2-13",
+      "family": "Travel & Booking Platform",
+      "ddl_file": "ddl/V2-13.sql",
+      "labels_file": "labels/V2-13.json",
+      "table_count": 22,
+      "issue_count": 5
+    },
+    {
+      "schema_id": "V2-14",
+      "family": "Fintech Payment Gateway",
+      "ddl_file": "ddl/V2-14.sql",
+      "labels_file": "labels/V2-14.json",
+      "table_count": 24,
+      "issue_count": 8
+    }
+  ],
+  "evaluation_configuration": {
+    "provider": "9router",
+    "model": "CV/gpt-5.6-terra",
+    "temperature": 0.0,
+    "timeout_seconds": 600,
+    "purpose": "Independent LLM-only and Hybrid treatment branch using the unchanged Holdout V2 DDL and labels."
+  }
+}
