@@ -1,115 +1,217 @@
-# 🩺 DB-Doctor: Autonomous Self-Healing Database Agent
+# DB-Doctor: Autonomous Self-Healing Database Agent
 
-> A multi-agent system that analyzes your database schema, detects architectural issues, generates SQL fixes, safely simulates them via dry-run, and iterates until the database is "healthy".
-
-Built for **AMD Pervasive AI Developer Contest**
-
----
-
-## 🏗️ Architecture
-
-```
-┌─────────────────────────────────────────────────────┐
-│                   ORCHESTRATOR                       │
-│         (Loop: Observe → Analyze → Plan → Execute)  │
-│                                                      │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐          │
-│  │ ANALYST  │→│ PLANNER  │→│ EXECUTOR │          │
-│  │ Agent    │  │ Agent    │  │ Agent    │          │
-│  │          │  │          │  │ (dry-run)│          │
-│  └──────────┘  └──────────┘  └──────────┘          │
-│       ↑                            │                 │
-│       └────────────────────────────┘                 │
-│              (loop if HIGH issues remain)            │
-├─────────────────────────────────────────────────────┤
-│         LLM Client (OpenRouter / Groq)              │
-├─────────────────────────────────────────────────────┤
-│  Database Layer (PostgreSQL / MySQL via SQLAlchemy) │
-└─────────────────────────────────────────────────────┘
-```
+> **Sistem Deteksi Anomali dan Pemulihan Mandiri Skema Basis Data Relasional Berbasis AI Multi-Agen**  
+> *Hak Cipta (C) 2026 Universitas Negeri Surabaya (LPPM UNESA) & Tim Pengembang Capstone S1 Sistem Informasi*
 
 ---
 
-## 🚀 Quick Start
+## 🌟 Apa Itu DB-Doctor?
 
-### 1. Clone & Setup
+**DB-Doctor (DB-Doc)** adalah platform kecerdasan buatan multi-agen otonom yang dirancang untuk mengaudit, mendeteksi cacat struktural, dan melakukan pemulihan mandiri (*self-healing*) pada skema basis data relasional (RDBMS) seperti PostgreSQL.
 
+DB-Doctor mengatasi akumulasi utang teknis (*schema technical debt*)—seperti ketiadaan foreign key, indeks yang hilang, tipe data tidak optimal, inkonsistensi penamaan, hingga data kotor (*dirty data*)—menggunakan pendekatan **analisis hibrida dual-layer** yang memadukan aturan simbolik deterministik dengan penalaran semantik model bahasa besar (*Large Language Models*).
+
+Sistem ini menjamin **Zero Data Loss** dan stabilitas produksi 100% dengan mensimulasikan seluruh aksi perbaikan di dalam transaksi terisolasi menggunakan mekanisme `SAVEPOINT` rollback sebelum perubahan diizinkan untuk diterapkan.
+
+---
+
+## 🏗️ Arsitektur Sistem (6 Lapisan Operasional)
+
+DB-Doctor dibangun di atas arsitektur terdesentralisasi 6 lapisan modular:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ 1. LAPISAN PRESENTASI (Presentation Layer - Streamlit UI)    │
+│    Dashboard Interaktif, Live Schema Explorer, Custom Rules │
+└──────────────────────────────┬──────────────────────────────┘
+                               │
+┌──────────────────────────────▼──────────────────────────────┐
+│ 2. LAPISAN ORKESTRASI (Orchestration Layer)                  │
+│    Orchestrator Agent & Evidence Ledger (SQLite Session Log)│
+└──────────────────────────────┬──────────────────────────────┘
+                               │
+┌──────────────────────────────▼──────────────────────────────┐
+│ 3. LAPISAN ANALISIS HIBRIDA (Hybrid Analysis Layer)          │
+│    11 Symbolic Rule Engines + 9Router (DeepSeek/GPT-6.2/Claude) │
+│    + DDL-Aware Validator (Filter Anti-Halusinasi 0%)        │
+└──────────────────────────────┬──────────────────────────────┘
+                               │
+┌──────────────────────────────▼──────────────────────────────┐
+│ 4. LAPISAN PERENCANAAN AKSI (Action Planning Layer)         │
+│    Dependency Sorter 8 Fase + Pra-Sanitasi Data Kotor       │
+│    + Auto-Quoting Identifier + Emergency Rollback Generator │
+└──────────────────────────────┬──────────────────────────────┘
+                               │
+┌──────────────────────────────▼──────────────────────────────┐
+│ 5. LAPISAN EKSEKUSI AMAN (Safe Execution Layer)              │
+│    Simulasi SAVEPOINT Rollback Loop + One-Click Safe Healing│
+└──────────────────────────────┬──────────────────────────────┘
+                               │
+┌──────────────────────────────▼──────────────────────────────┐
+│ 6. BASIS DATA TARGET (Target Relational Environment)        │
+│    PostgreSQL 16 Engine / MySQL Enterprise Schemas          │
+└─────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## ⚙️ Cara Kerja Sistem (End-to-End Pipeline)
+
+Siklus kerja otonom DB-Doctor berjalan melalui 5 tahapan berurutan:
+
+1. **Ingesti & Ekstraksi Metadata (`db/extractor.py`)**
+   Sistem mengekstrak DDL fisik secara dinamis, mengumpulkan definisi tabel, kolom, tipe data, batasan integritas (PK/FK/CHECK/UNIQUE), dan katalog indeks B-Tree tanpa membebani performa database produksi.
+
+2. **Analisis Anomali Hibrida (`agents/analyst.py` & `agents/rules/`)**
+   - **Layer 1 (Simbolik):** Memindai skema secara deterministik terhadap 11 kategori cacat arsitektur standar industri.
+   - **Layer 2 (Semantik):** LLM menelaah relasi semantik antartabel, mendeteksi anomali penamaan, serta mengidentifikasi ketidaksesuaian tipe data bisnis (misal kolom nominal uang bertipe `VARCHAR`).
+   - **Layer 3 (DDL-Aware Validator):** Menyaring rekomendasi LLM terhadap katalog fisik riil. Rekomendasi fiktif pada tabel/kolom yang tidak ada langsung dieliminasi (0% halusinasi).
+
+3. **Perencanaan Aksi Berdependensi (`agents/planner.py`)**
+   Menyusun rencana tindakan (*Action Plan*) terurut 8 fase dependensi logis guna mencegah deadlock atau kegagalan relasi:
+   - *Fase 1:* Pra-sanitasi data kotor (pembersihan nilai teks non-angka dan data yatim FK).
+   - *Fase 2:* Standardisasi penamaan identifier.
+   - *Fase 3:* Penyesuaian tipe data kolom.
+   - *Fase 4:* Penambahan batasan Primary Key.
+   - *Fase 5:* Pembuatan indeks penunjang kueri.
+   - *Fase 6:* Penegakan batasan integritas kolom (NOT NULL, CHECK, UNIQUE).
+   - *Fase 7:* Deklarasi Foreign Key relasional antartabel.
+   - *Fase 8:* Eliminasi indeks redundan/duplikat.
+   Setiap aksi dilengkapi kode pemulihan darurat (*Rollback Command*).
+
+4. **Simulasi Transaksional Terisolasi (`agents/executor.py`)**
+   Setiap kueri DDL diuji coba di dalam blok transaksi PostgreSQL menggunakan loop `SAVEPOINT sp_action_N`. Jika berhasil, status dicatat `simulated_ok`. Setelah seluruh aksi diuji, sistem mengeksekusi `ROLLBACK` global mutlak. Data operasional 100% tidak berubah selama pengujian.
+
+5. **Pemulihan Mandiri Aman (*One-Click Safe Healing*)**
+   Database Administrator (DBA) dapat menerapkan perbaikan dengan satu klik. Sistem **hanya mengeksekusi aksi yang telah terbukti 100% lulus simulasi dry-run**, sementara aksi yang gagal dilewati secara otomatis untuk mencegah kegagalan sistem.
+
+---
+
+## 🎯 11 Kategori Cacat Skema yang Didukung
+
+| No | Kategori Cacat Skema | Tingkat Risiko | Dampak Teknis |
+|:--:|---|:---:|---|
+| 1 | `missing_primary_key` | **HIGH** | Tabel tanpa identitas baris unik; melanggar kaidah relasional Codd. |
+| 2 | `missing_foreign_key` | **HIGH** | Terjadinya baris data yatim (*orphaned records*) yang merusak integritas. |
+| 3 | `unindexed_foreign_key` | **HIGH** | Kueri `JOIN` melakukan *sequential scan* lambat pada tabel besar. |
+| 4 | `data_type_mismatch` | **HIGH** | Kolom numerik/finansial disimpan sebagai `VARCHAR`, mencegah kalkulasi natif. |
+| 5 | `dirty_data` | **HIGH** | Anomali data string ('SATU JUTA') atau negatif yang menggagalkan DDL alter. |
+| 6 | `missing_not_null` | **MEDIUM** | Nilai kosong tak terkontrol pada kolom data operasional penting. |
+| 7 | `missing_unique` | **MEDIUM** | Duplikasi identitas unik bisnis (seperti NIM, NIK, atau email). |
+| 8 | `missing_check` | **MEDIUM** | Nilai tidak logis (misal saldo negatif atau kapasitas ruang < 0). |
+| 9 | `missing_default` | **LOW** | Ketiadaan nilai bawaan konsisten untuk status boolean/waktu. |
+| 10 | `duplicate_index` | **LOW** | Pemborosan memori RAM dan disk I/O akibat indeks redundan. |
+| 11 | `naming_violation` | **LOW** | Pelanggaran konvensi camelCase yang memicu case-sensitivity issue di PostgreSQL. |
+
+---
+
+## 📂 Struktur Repositori Inti (*Pure Source Code*)
+
+```
+DB-Doctor/
+├── agents/                     # Modul agen cerdas otonom
+│   ├── analyst.py              # Agen analis hibrida (Dual-layer LLM & rules)
+│   ├── planner.py              # Agen perencana aksi 8 fase & pra-sanitasi
+│   ├── executor.py             # Agen eksekusi simulasi SAVEPOINT transaksional
+│   ├── orchestrator.py         # Pengendali alur kerja pusat & state machine
+│   └── rules/                  # Mesin aturan simbolik deterministik
+│       ├── schema_rules.py     # 11 implementasi aturan cacat skema
+│       ├── filters.py          # Validator DDL anti-halusinasi
+│       ├── data_rules.py       # Aturan sanitasi dirty data
+│       └── constants.py        # Konstanta bobot risiko & toleransi
+├── db/                         # Lapisan konektivitas & persistensi data
+│   ├── connector.py            # Pool koneksi RDBMS (SQLAlchemy / psycopg2)
+│   ├── extractor.py            # Inspektor & ekstraktor katalog fisik DDL
+│   ├── meta_db.py              # Pengelola SQLite internal metadata sesi
+│   └── repository.py           # Repositori Evidence Ledger & riwayat audit
+├── ui/                         # Antarmuka pengguna berbasis Streamlit
+│   ├── app.py                  # Aplikasi utama web dashboard (Port 8501)
+│   ├── components.py           # Komponen kartu KPI, explorer, & viewer
+│   └── styles.py               # Tema visual dark glassmorphism modern
+├── utils/                      # Pustaka pembantu sistem
+│   ├── llm_client.py           # Klien integrasi gateway LLM (9Router / OpenAI)
+│   ├── parser.py               # Parser JSON toleran & validator skema respons
+│   └── rate_limiter.py         # Pengatur kuota laju panggilan inferensi AI
+├── benchmark/                  # Dataset pengujian independen benchmark
+│   ├── benchmark_database.sql  # Skema relasional SIAKAD 18 tabel fisik
+│   └── ground_truth_registry.json # Registri 39 anomali skema terlabel
+├── setup.py                    # Manifes instalasi paket Python resmi
+├── requirements.txt            # Daftar dependensi modul Python
+├── .env.example                # Templat konfigurasi lingkungan anonim
+└── README.md                   # Dokumentasi arsitektur dan panduan teknis
+```
+
+---
+
+## 🚀 Panduan Memulai Cepat (*Quick Start*)
+
+### 1. Prasyarat Lingkungan
+* Python versi 3.10 atau yang lebih baru.
+* PostgreSQL versi 14+ (disarankan menggunakan Docker).
+* Akses internet untuk gateway inferensi LLM (9Router / OpenAI compatible).
+
+### 2. Instalasi Dependensi
 ```bash
-cd auditbot
-python -m venv venv
-venv\Scripts\activate  # Windows
+# Kloning atau ekstrak repositori
+cd DB-Doctor
+
+# Buat virtual environment dan aktifkan
+python3 -m venv .venv
+source .venv/bin/activate
+
+# Pasang pustaka yang dibutuhkan
 pip install -r requirements.txt
+pip install -e .
 ```
 
-### 2. Configure Environment
-
+### 3. Konfigurasi Lingkungan (.env)
+Salin berkas `.env.example` menjadi `.env` lalu sesuaikan kredensial Anda:
 ```bash
 cp .env.example .env
-# Edit .env with your API key and database URL
+```
+Isi konfigurasi pada `.env`:
+```ini
+LLM_PROVIDER=9router
+9Router_API_KEY=kunci_api_anda_di_sini
+9Router_BASE_URL=https://9router.ihxsan.web.id/v1
+# Supported model IDs (the UI dropdown exposes these exact values):
+# GH/deepseek-v4.1-flash
+# GH/gpt-6.2-sol
+# GH/claude-opus-5.5
+9Router_MODEL=GH/deepseek-v4.1-flash
+# Dropdown options:
+# 1. GH/deepseek-v4.1-flash
+# 2. GH/gpt-6.2-sol
+# 3. GH/claude-opus-5.5
+
+DATABASE_URL=postgresql+psycopg2://user:password@localhost:5432/nama_database
+DATABASE_SCHEMA=public
 ```
 
-### 3. Run
-
+### 4. Menjalankan Aplikasi Web
 ```bash
-streamlit run ui/app.py
+streamlit run ui/app.py --server.port 8501
 ```
-
-Open browser at `http://localhost:8501`
-
----
-
-## 🔧 LLM Provider Switching
-
-DB-Doctor supports multiple LLM providers, switchable via **one env var**:
-
-| Provider | Environment Variable | Use Case |
-|----------|---------------------|----------|
-| OpenRouter | `LLM_PROVIDER=openrouter` | Development (free tier) |
-| Groq | `LLM_PROVIDER=groq` | Fast development |
+Akses antarmuka melalui peramban di `http://localhost:8501`.
 
 ---
 
-## 📂 Project Structure
+## 👥 Tim Pengembang (Para Pencipta Ciptaan)
 
-```
-auditbot/
-├── agents/
-│   ├── analyst.py       # SchemaAnalystAgent — detects issues
-│   ├── planner.py       # OptimizationPlannerAgent — generates SQL fixes
-│   ├── executor.py      # ExecutionAgent — dry-run validation
-│   └── orchestrator.py  # Loop controller + comparison
-├── db/
-│   ├── connector.py     # Database connection
-│   └── extractor.py     # Schema DDL extraction
-├── utils/
-│   ├── llm_client.py    # Portable LLM client
-│   └── parser.py        # Safe JSON parser
-├── ui/
-│   └── app.py           # Streamlit web interface
-├── tests/
-│   └── sample_schema.sql
-├── .env.example
-├── requirements.txt
-└── README.md
-```
+Program Komputer ini dikembangkan oleh Tim Mahasiswa **Program Studi S1 Sistem Informasi, Fakultas Teknik, Universitas Negeri Surabaya (UNESA)**:
+
+1. **Muhammad Ihsan Abdullah** (NIM: 23051214011) — *Ketua Tim / Arsitek Multi-Agen*
+2. **Nur Ramadhani Arifianto** (NIM: 23051214029) — *Backend & Database Connector*
+3. **Anung Anandhita Cahyadi** (NIM: 23051214033) — *Rule Engine & Anti-Hallucination*
+4. **Adam Mutaqien Hartopo** (NIM: 23051214017) — *Frontend & UI/UX Streamlit*
+5. **Alfadhil Saktia Tiswa** (NIM: 23051214007) — *Transactional Simulation & QA*
+
+**Dosen Pembimbing:**
+* Cendra Devayana Putra, S.Kom., M.IM., Ph.D.
+* Prof. Dr. H. Muhammad Turhan Yani, M.A.
 
 ---
 
-## ✨ Key Features
+## 📄 Lisensi & Hak Kekayaan Intelektual
 
-- **True Agent Loop** — Not a single LLM call; multiple agents collaborate
-- **Confidence Score** — Each issue has a 0-100% confidence rating
-- **Impact Explanation** — Every fix explains "why this matters"
-- **Before vs After** — Measurable improvement metrics
-- **Dry-Run Only** — Safe simulation, no data destruction
-- **Multi-Provider** — Switch LLM backends with one env var
-
----
-
-## 📜 License
-
-MIT
-
----
-
-_DB-Doctor · AMD Pervasive AI Developer Contest · 2026_
+Karya cipta perangkat lunak ini didaftarkan sebagai Ciptaan jenis **Program Komputer** pada Direktorat Jenderal Kekayaan Intelektual (DJKI) Kementerian Hukum dan HAM Republik Indonesia dengan pemegang hak cipta **Lembaga Penelitian dan Pengabdian Kepada Masyarakat (LPPM) Universitas Negeri Surabaya**.

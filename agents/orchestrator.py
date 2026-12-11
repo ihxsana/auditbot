@@ -12,11 +12,12 @@ from auditbot.db.repository import MetaRepository
 from auditbot.agents.analyst import SchemaAnalystAgent
 from auditbot.agents.planner import OptimizationPlannerAgent
 from auditbot.agents.executor import ExecutionAgent
+from auditbot.utils.model_catalog import resolve_model
 
 logger = logging.getLogger("auditbot.agents.orchestrator")
 
 
-def run_auditbot(db_uri: str, schema_name: str, status_callback=None) -> dict:
+def run_auditbot(db_uri: str, schema_name: str, status_callback=None, model_override: str = None) -> dict:
     """
     Main entry point. Jalankan full agent loop.
 
@@ -52,10 +53,32 @@ def run_auditbot(db_uri: str, schema_name: str, status_callback=None) -> dict:
     else:
         db_display = "database"
 
-    session_uid = repo.create_session(db_uri, schema_name, db_display)
+    # Human-readable session label: <db_name> · <9Router model>
+    db_name = db_display.rsplit("/", 1)[-1] if db_display else "database"
+    if model_override:
+        model_name = resolve_model(model_override)
+        os.environ["ACTIVE_LLM_MODEL"] = model_name
+        os.environ["9Router_MODEL"] = model_name
+    else:
+        provider = os.getenv("LLM_PROVIDER", "unknown")
+        if provider == "9router":
+            requested_model = os.getenv("9Router_MODEL", os.getenv("ACTIVE_LLM_MODEL"))
+            model_name = resolve_model(requested_model)
+        elif provider == "openrouter":
+            model_name = os.getenv("OPENROUTER_MODEL", os.getenv("ACTIVE_LLM_MODEL", "unknown"))
+        elif provider == "groq":
+            model_name = os.getenv("GROQ_MODEL", os.getenv("ACTIVE_LLM_MODEL", "unknown"))
+        elif provider == "omniroute":
+            model_name = os.getenv("OMNIROUTE_MODEL", os.getenv("ACTIVE_LLM_MODEL", "unknown"))
+        else:
+            model_name = os.getenv("ACTIVE_LLM_MODEL", provider)
+    # Keep model short but identifiable (drop long free-tier suffixes only if needed)
+    session_name = f"{db_name} · {model_name}"
+
+    session_uid = repo.create_session(db_uri, schema_name, db_display, session_name=session_name)
     repo.log_audit_event(session_uid, "scan_started", "agent",
-                         details=f"Schema: {schema_name}")
-    log(f"📝 Session created: {session_uid}")
+                         details=f"Schema: {schema_name} | Model: {model_name}")
+    log(f"📝 Session created: {session_name} ({session_uid})")
 
     # Load custom rules for analyst
     custom_rules = repo.get_custom_rules(enabled_only=True)
@@ -106,6 +129,26 @@ def run_auditbot(db_uri: str, schema_name: str, status_callback=None) -> dict:
                                  details=f"Found {total_issues} issues ({high_issues} HIGH)")
 
             if total_issues == 0:
+                # Still record this empty iteration so the UI can show a real
+                # "0 issues" result instead of a misleading empty-state banner.
+                all_iterations.append({
+                    "iteration": iteration,
+                    "issue_report": issue_report,
+                    "action_plan": {"actions": []},
+                    "execution_result": {
+                        "success_count": 0,
+                        "failed_count": 0,
+                        "results": [],
+                        "strategy": "none",
+                    },
+                    "comparison": {
+                        "iteration": iteration,
+                        "before": {"issues": 0, "high": 0, **(initial_summary or {})},
+                        "after": {"issues": 0, **(initial_summary or {})},
+                        "resolved": 0,
+                        "improvement_pct": 0,
+                    },
+                })
                 log("✅ No issues found. Loop stopped.")
                 break
 

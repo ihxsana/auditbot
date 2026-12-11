@@ -8,10 +8,11 @@ import os
 import time
 import logging
 from openai import OpenAI, RateLimitError
+from auditbot.utils.model_catalog import DEFAULT_MODEL, resolve_model
 from dotenv import load_dotenv
 
-# Load .env from the auditbot directory
-load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"))
+# Load .env from the auditbot directory with override=True so local .env takes precedence
+load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"), override=True)
 
 # Import rate limiter (file-backed, thread-safe)
 from auditbot.utils.rate_limiter import acquire as _rate_acquire, DailyLimitExceeded
@@ -21,52 +22,66 @@ logger = logging.getLogger("auditbot.llm_client")
 
 def get_llm_client() -> tuple[OpenAI, str]:
     """
-    Return (client, model_name) berdasarkan LLM_PROVIDER env var.
-    Default: openrouter
+    Return (client, model_name) berdasarkan LLM_PROVIDER dan model override env vars.
+    Default: 9router / GH/deepseek-v4.1-flash
     """
-    provider = os.getenv("LLM_PROVIDER", "openrouter")
-    logger.info(f"LLM Provider: {provider}")
+    provider = os.getenv("LLM_PROVIDER", "9router")
+    timeout = int(os.getenv("LLM_TIMEOUT", "300"))
+    logger.info(f"LLM Provider: {provider}, timeout={timeout}s")
 
     if provider == "groq":
         api_key = os.getenv("GROQ_API_KEY")
         if not api_key:
-            raise RuntimeError("GROQ_API_KEY tidak ditemukan di .env! Set LLM_PROVIDER dan GROQ_API_KEY.")
+            raise RuntimeError("GROQ_API_KEY tidak ditemukan di .env! Set GROQ_API_KEY.")
         model = os.getenv("GROQ_MODEL", "llama3-8b-8192")
-        logger.info(f"Groq model: {model}")
         client = OpenAI(
             base_url="https://api.groq.com/openai/v1",
-            api_key=api_key
+            api_key=api_key,
+            timeout=timeout
         )
 
     elif provider == "9router":
-        # 9Router = local OpenAI-compatible proxy (default di 192.168.1.12:20128 LAN gateway)
         api_key = os.getenv("9Router_API_KEY")
         if not api_key:
             raise RuntimeError(
-                "9Router_API_KEY tidak ditemukan di .env! "
-                "Set LLM_PROVIDER=9router dan 9Router_API_KEY (plus 9Router_BASE_URL opsional)."
+                "9Router_API_KEY tidak ditemukan di .env!"
             )
-        base_url = os.getenv("9Router_BASE_URL", "http://192.168.1.12:20128/v1").rstrip("/")
-        model = os.getenv("9Router_MODEL", "cx/gpt-5.5")
-        logger.info(f"9Router model: {model} (base_url={base_url})")
+        base_url = os.getenv("9Router_BASE_URL", "https://9router.ihxsan.web.id/v1").rstrip("/")
+        requested_model = os.getenv("9Router_MODEL", os.getenv("ACTIVE_LLM_MODEL", DEFAULT_MODEL))
+        model = resolve_model(requested_model)
+        # Use a generous timeout for the supported reasoning models.
         client = OpenAI(
             base_url=base_url,
-            api_key=api_key
+            api_key=api_key,
+            default_headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+            timeout=600
         )
 
-    else:  # openrouter (default untuk dev Windows)
+    elif provider == "omniroute":
+        api_key = os.getenv("OMNIROUTE_API_KEY")
+        if not api_key:
+            raise RuntimeError("OMNIROUTE_API_KEY tidak ditemukan di .env!")
+        base_url = os.getenv("OMNIROUTE_BASE_URL", "http://192.168.1.12:20129/v1").rstrip("/")
+        model = os.getenv("OMNIROUTE_MODEL", os.getenv("ACTIVE_LLM_MODEL", "antigravity/gemini-3.5-flash-high"))
+        client = OpenAI(
+            base_url=base_url,
+            api_key=api_key,
+            timeout=timeout
+        )
+
+    else:  # openrouter
         api_key = os.getenv("OPENROUTER_API_KEY")
         if not api_key:
-            raise RuntimeError("OPENROUTER_API_KEY tidak ditemukan di .env! Set LLM_PROVIDER dan OPENROUTER_API_KEY.")
-        model = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.1-8b-instruct:free")
-        logger.info(f"OpenRouter model: {model}")
+            raise RuntimeError("OPENROUTER_API_KEY tidak ditemukan di .env!")
+        model = os.getenv("OPENROUTER_MODEL", os.getenv("ACTIVE_LLM_MODEL", "google/gemma-4-31b-it:free"))
         client = OpenAI(
             base_url="https://openrouter.ai/api/v1",
             api_key=api_key,
             default_headers={
                 "HTTP-Referer": "http://localhost:8501",
                 "X-Title": "DB-Doctor Database Agent"
-            }
+            },
+            timeout=timeout
         )
 
     return client, model
@@ -80,12 +95,12 @@ def call_llm(system_prompt: str, user_content: str, temperature: float = 0.1, ma
 
     Auto-clamps max_tokens if prompt would exceed model's context window.
     Per-provider context lengths (approximate, conservative):
+      - 9router supported model catalog → safe default 262144
       - openrouter google/gemma-4-31b-it:free → 262144
-      - 9router cx/gpt-5.5 → 256000
       - groq llama3-8b-8192 → 8192 (literal)
     """
     client, model = get_llm_client()
-    provider = os.getenv("LLM_PROVIDER", "openrouter")
+    provider = os.getenv("LLM_PROVIDER", "9router")
 
     # Estimate prompt tokens (rough: 1 token per 4 chars, conservative)
     input_chars = len(system_prompt) + len(user_content)
@@ -94,7 +109,6 @@ def call_llm(system_prompt: str, user_content: str, temperature: float = 0.1, ma
     # Per-provider max context window
     provider_ctx = {
         "gemma-4-31b-it": 262144,
-        "cx/gpt-5.5": 256000,
         "llama3-8b-8192": 8192,
     }
     context_window = 262144  # safe default
@@ -128,28 +142,47 @@ def call_llm(system_prompt: str, user_content: str, temperature: float = 0.1, ma
             raise RuntimeError(f"LLM daily limit: {e}")
 
         try:
-            response = client.chat.completions.create(
-                model=model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_content}
-                ],
-                temperature=temperature,
-                max_tokens=effective_max_tokens
-            )
+            # 9Router: enforce direct cloudflare endpoint or internal IP with User-Agent
+            if provider == "9router":
+                response_stream = client.chat.completions.create(
+                    model=model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_content}
+                    ],
+                    temperature=temperature,
+                    max_tokens=effective_max_tokens,
+                    stream=True
+                )
+                chunks = []
+                for chunk in response_stream:
+                    if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
+                        chunks.append(chunk.choices[0].delta.content)
+                result = "".join(chunks)
+            else:
+                response = client.chat.completions.create(
+                    model=model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_content}
+                    ],
+                    temperature=temperature,
+                    max_tokens=effective_max_tokens
+                )
 
-            if not response or not hasattr(response, "choices") or not response.choices:
-                logger.error(f"LLM returned invalid response structure. Response: {response}")
-                raise RuntimeError("LLM returned response with no choices.")
+                if not response or not hasattr(response, "choices") or not response.choices:
+                    logger.error(f"LLM returned invalid response structure. Response: {response}")
+                    raise RuntimeError("LLM returned response with no choices.")
 
-            choice = response.choices[0]
-            if choice is None or not hasattr(choice, "message") or choice.message is None:
-                logger.error(f"LLM choice or message is None. Choice: {choice}")
-                raise RuntimeError("LLM choice or message is None.")
+                choice = response.choices[0]
+                if choice is None or not hasattr(choice, "message") or choice.message is None:
+                    logger.error(f"LLM choice or message is None. Choice: {choice}")
+                    raise RuntimeError("LLM choice or message is None.")
 
-            result = choice.message.content
+                result = choice.message.content
+
             if not result:
-                logger.error(f"LLM returned empty content. Full response: {response}")
+                logger.error(f"LLM returned empty content.")
                 raise RuntimeError("LLM mengembalikan response kosong.")
 
             logger.info(f"LLM response received (len={len(result)})")
