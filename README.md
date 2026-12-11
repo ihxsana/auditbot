@@ -206,6 +206,10 @@ AuditBot dirancang tetap mudah diakses untuk demo publik (tanpa login wajib bila
    - Buka **Cloudflare Dashboard → Security → WAF → Rate limiting rules**.
    - Buat rule untuk hostname `auditbot.ihxsan.web.id` (`http.host eq "auditbot.ihxsan.web.id"`), mengecualikan asset statis (`/_stcore/static/*`, `/favicon.ico`).
    - Tetapkan threshold **60 requests per 1 minute per IP** dengan aksi **Block** (atau *Managed Challenge*) selama **10 minutes** untuk mencegah spam LLM & exhaustion resource.
+4. **Escape Hatch Allowlist (`DATABASE_URL_ALLOWED_HOSTS=*`):**
+   Nilai `*` **bukan pelonggaran kecil** — ia mematikan **seluruh** pemeriksaan host, termasuk penolakan query `service`, `passfile`, `pgpassfile`, dan `options` yang menyebut host. Perlindungan SSRF ke LAN internal dan cloud metadata ikut mati. Gunakan **hanya** pada lingkungan lab/privat yang tidak terekspos internet. Untuk instance publik, tetap pakai daftar host eksplisit.
+5. **Environment libpq (`PGSERVICE`, `PGSERVICEFILE`):**
+   Jangan pernah menyetel kedua variabel ini pada unit systemd yang terekspos publik. libpq akan memakai berkas service tersebut untuk seluruh koneksi **tanpa melewati validator URI**, sehingga allowlist host tidak berlaku. Bila suatu saat service file memang dibutuhkan, tambahkan flag opt-in eksplisit dengan validasi tersendiri — bukan dengan menyalakan `PGSERVICE` global.
 
 ---
 
