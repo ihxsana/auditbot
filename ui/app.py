@@ -7,7 +7,11 @@ All text in English for universal audience.
 
 import sys
 import os
+import hmac
+import html as html_mod
 import logging
+import re
+import subprocess
 from datetime import datetime
 
 _ui_dir = os.path.dirname(os.path.abspath(__file__))
@@ -38,6 +42,31 @@ from components import (
 _repo = MetaRepository()
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
+
+
+def _mask_db_uri(uri: str) -> str:
+    """Mask password in a DB URI for safe UI display."""
+    if not uri:
+        return ""
+    return re.sub(r'(://[^:@/\s]+:)[^@/\s]+(@)', r'\1***\2', uri)
+
+
+def _is_allowed_db_uri(uri: str) -> tuple[bool, str]:
+    """Validate user-supplied DB URI against local file exposure rules."""
+    if not uri or not uri.strip():
+        return False, "Please enter a Database URL first."
+    if uri.strip().lower().startswith("sqlite"):
+        if os.getenv("ALLOW_SQLITE_URI", "false").strip().lower() != "true":
+            return False, "SQLite file URIs are disabled in web UI (set ALLOW_SQLITE_URI=true to allow)."
+    return True, ""
+
+
+def _dispose_engine_safe(eng) -> None:
+    if eng is not None:
+        try:
+            eng.dispose()
+        except Exception:
+            pass
 
 # ═══════════════════════════════════════════════════════════
 # PAGE CONFIG & CSS
@@ -82,35 +111,35 @@ def generate_report_md(report: dict, strategy: str, execution_result: dict, comp
 
 """
     for iss in all_issues:
-        sev_icon = {'high': '🔴', 'medium': '🟠', 'low': '🟡'}.get(iss.get('severity', '').lower(), '⚪')
-        report_md += f"### {sev_icon} {iss.get('id', '?')} — {iss.get('type', '?').replace('_', ' ').title()}\\n"
-        report_md += f"- **Table:** {iss.get('table', 'N/A')}\\n"
+        sev_icon = {'high': '🔴', 'medium': '🟠', 'low': '🟡'}.get(str(iss.get('severity') or '').lower(), '⚪')
+        report_md += f"### {sev_icon} {iss.get('id', '?')} — {str(iss.get('type') or '?').replace('_', ' ').title()}\n"
+        report_md += f"- **Table:** {iss.get('table', 'N/A')}\n"
         if iss.get('column'):
-            report_md += f"- **Column:** {iss.get('column')}\\n"
-        report_md += f"- **Severity:** {iss.get('severity', 'N/A').upper()}\\n"
-        report_md += f"- **Confidence:** {iss.get('confidence', 'N/A')}\\n"
-        report_md += f"- **Reason:** {iss.get('reason', 'N/A')}\\n"
-        report_md += f"- **Impact:** {iss.get('impact', 'N/A')}\\n"
-        report_md += f"- **Suggested Fix:** `{iss.get('suggested_fix', 'N/A')}`\\n\\n"
+            report_md += f"- **Column:** {iss.get('column')}\n"
+        report_md += f"- **Severity:** {str(iss.get('severity') or 'N/A').upper()}\n"
+        report_md += f"- **Confidence:** {iss.get('confidence', 'N/A')}\n"
+        report_md += f"- **Reason:** {iss.get('reason', 'N/A')}\n"
+        report_md += f"- **Impact:** {iss.get('impact', 'N/A')}\n"
+        report_md += f"- **Suggested Fix:** `{iss.get('suggested_fix', 'N/A')}`\n\n"
 
-    report_md += "---\\n\\n## ⚙️ Action Plan\\n\\n"
+    report_md += "---\n\n## ⚙️ Action Plan\n\n"
     for a in all_actions:
-        risk_icon = {'low': '🟢', 'medium': '🟠', 'high': '🔴'}.get(a.get('risk', 'low').lower(), '⚪')
-        report_md += f"### {risk_icon} {a.get('action_id', '?')} (Risk: {a.get('risk', 'low').upper()})\\n"
-        report_md += f"- **Resolves:** {a.get('resolves', '?')}\\n"
-        report_md += f"- **Rationale:** {a.get('why_this_matters', 'N/A')}\\n"
-        report_md += f"- **SQL:**\\n```sql\\n{a.get('sql', '-- No SQL')}\\n```\\n"
-        report_md += f"- **Rollback:**\\n```sql\\n{a.get('rollback', '-- No rollback')}\\n```\\n\\n"
+        risk_icon = {'low': '🟢', 'medium': '🟠', 'high': '🔴'}.get(str(a.get('risk') or 'low').lower(), '⚪')
+        report_md += f"### {risk_icon} {a.get('action_id', '?')} (Risk: {str(a.get('risk') or 'low').upper()})\n"
+        report_md += f"- **Resolves:** {a.get('resolves', '?')}\n"
+        report_md += f"- **Rationale:** {a.get('why_this_matters', 'N/A')}\n"
+        report_md += f"- **SQL:**\n```sql\n{a.get('sql', '-- No SQL')}\n```\n"
+        report_md += f"- **Rollback:**\n```sql\n{a.get('rollback', '-- No rollback')}\n```\n\n"
 
-    report_md += "---\\n\\n## 🔒 Dry-Run Validation Results\\n\\n"
+    report_md += "---\n\n## 🔒 Dry-Run Validation Results\n\n"
     if execution_result and execution_result.get('results'):
         for res in execution_result.get('results', []):
-            r_icon = {'simulated_ok': '✅', 'simulated_warning': '⚠️', 'simulated_error': '❌'}.get(res['status'], '❓')
-            report_md += f"- {r_icon} **{res['action_id']}** — {res['message']}\\n"
+            r_icon = {'simulated_ok': '✅', 'simulated_warning': '⚠️', 'simulated_error': '❌'}.get(res.get('status'), '❓')
+            report_md += f"- {r_icon} **{res.get('action_id', '?')}** — {res.get('message', '')}\n"
     else:
-        report_md += "No validation results available.\\n"
+        report_md += "No validation results available.\n"
 
-    report_md += "\\n---\\n\\n*Report generated by DB-Doctor Autonomous Self-Healing Database Agent*\\n"
+    report_md += "\n---\n\n*Report generated by DB-Doctor Autonomous Self-Healing Database Agent*\n"
     return report_md
 
 
@@ -120,14 +149,36 @@ st.set_page_config(page_title="DB-Doctor — Autonomous Self-Healing Database Ag
 
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
+# Optional access gate for public deployments (set AUDITBOT_ACCESS_TOKEN in .env)
+_access_token = os.getenv("AUDITBOT_ACCESS_TOKEN", "").strip()
+if _access_token and not st.session_state.get("_authenticated"):
+    st.markdown(welcome_html(), unsafe_allow_html=True)
+    with st.form("access_gate"):
+        st.markdown("### 🔒 Authentication Required")
+        entered_token = st.text_input("Access Token", type="password")
+        if st.form_submit_button("Unlock AuditBot", use_container_width=True):
+            if hmac.compare_digest(entered_token, _access_token):
+                st.session_state["_authenticated"] = True
+                st.rerun()
+            else:
+                st.error("Invalid access token.")
+    st.stop()
+
 # ═══════════════════════════════════════════════════════════
 # SESSION STATE
 # ═══════════════════════════════════════════════════════════
-for key, default in [("report", None), ("logs", []), ("db_connected", False), ("schemas", []),
+for key, default in [("report", None), ("report_db_url", None), ("logs", []), ("db_connected", False), ("schemas", []),
                      ("engine", None), ("nav_radio", "🩺 Diagnostics"), ("active_module", "Diagnostics"), ("schema_data", None),
-                     ("show_heal_confirm", False), ("heal_results", None)]:
+                     ("show_heal_confirm", False), ("heal_results", None), ("_reconciled_sessions", False)]:
     if key not in st.session_state:
         st.session_state[key] = default
+
+if not st.session_state._reconciled_sessions:
+    try:
+        _repo.reconcile_stale_running_sessions(max_age_minutes=30)
+    except Exception:
+        pass
+    st.session_state._reconciled_sessions = True
 
 # Auto-connect if default DATABASE_URL is available
 if not st.session_state.db_connected and os.getenv("DATABASE_URL"):
@@ -154,18 +205,34 @@ with st.sidebar:
         <div style="font-size:0.75rem;color:var(--text-secondary);margin-bottom:8px;">Enter credentials to begin diagnostics.</div>
     </div>
     """, unsafe_allow_html=True)
-    db_url = st.text_input("Database URL", value=os.getenv("DATABASE_URL", ""), type="default",
-                           help="Format: postgresql+psycopg2://user:pass@host:port/dbname",
-                           label_visibility="collapsed", placeholder="postgresql://user:***@host/db...")
+    _env_db_url = os.getenv("DATABASE_URL", "")
+    use_default_db = False
+    if _env_db_url:
+        use_default_db = st.checkbox(
+            f"Use server default DB ({_mask_db_uri(_env_db_url)})",
+            value=True,
+            key="use_default_db_chk",
+        )
+    custom_db_url = st.text_input(
+        "Database URL",
+        value="",
+        type="password",
+        help="Format: postgresql+psycopg2://user:pass@host:port/dbname",
+        label_visibility="collapsed",
+        placeholder="postgresql://user:***@host/db..." if not _env_db_url else "Optional: override Database URL...",
+    )
+    db_url = custom_db_url.strip() if custom_db_url.strip() else (_env_db_url if use_default_db else "")
     connect_button = st.button("🔌 Connect Database", use_container_width=True)
     if connect_button:
-        if not db_url:
-            st.error("⚠️ Please enter a Database URL first.")
+        allowed, uri_err = _is_allowed_db_uri(db_url)
+        if not allowed:
+            st.error(f"⚠️ {uri_err}")
         else:
             with st.spinner("Connecting..."):
                 try:
                     engine = get_engine(db_url)
                     schemas = list_schemas(engine)
+                    _dispose_engine_safe(st.session_state.engine)
                     st.session_state.db_connected = True
                     st.session_state.schemas = schemas
                     st.session_state.engine = engine
@@ -222,18 +289,8 @@ with st.sidebar:
         help="Select the AI engine model to perform diagnostics and optimizations."
     )
 
-    # Set env vars based on selection
+    # Resolve selected provider/model without mutating process-wide os.environ
     prov_val, model_val = model_options[selected_model_name]
-    os.environ["LLM_PROVIDER"] = prov_val
-    os.environ["ACTIVE_LLM_MODEL"] = model_val
-
-    # Ensure provider-specific models are set in env
-    if prov_val == "9router":
-        os.environ["9Router_MODEL"] = model_val
-    elif prov_val == "openrouter":
-        os.environ["OPENROUTER_MODEL"] = model_val
-    elif prov_val == "groq":
-        os.environ["GROQ_MODEL"] = model_val
 
     # Display active model info
     provider_display = {"openrouter": "🌐 OpenRouter", "groq": "⚡ Groq", "9router": "🚀 9Router"}
@@ -243,6 +300,10 @@ with st.sidebar:
     run_button = st.button("🚀 Run Autonomous Self-Healing", type="primary", use_container_width=True, disabled=not db_url)
     if run_button:
         st.session_state.nav_radio = "🩺 Diagnostics"
+
+    # Migrate old sessions BEFORE instantiating nav_radio widget
+    if st.session_state.get("nav_radio") == "🔒 Audit Trail":
+        st.session_state.nav_radio = "📜 History"
 
     # Navigation modules (FUNCTIONAL)
     st.markdown('<p style="font-size:0.68rem;font-weight:600;color:var(--text-secondary);opacity:0.5;text-transform:uppercase;letter-spacing:0.1em;margin:16px 0 8px 8px;">Modules</p>', unsafe_allow_html=True)
@@ -256,9 +317,6 @@ with st.sidebar:
                   "🔗 Connections": "Connections", "⚡ Optimization": "Optimization",
                   "📜 History": "History",
                   "📏 Custom Rules": "Custom Rules"}
-    # Migrate old sessions that still point at removed Audit Trail module
-    if st.session_state.nav_radio == "🔒 Audit Trail":
-        st.session_state.nav_radio = "📜 History"
     st.session_state.active_module = module_map.get(st.session_state.nav_radio, "Diagnostics")
 
     # Iteration progress (only shows when data exists)
@@ -271,10 +329,12 @@ with st.sidebar:
 # RUN AUDITBOT
 # ═══════════════════════════════════════════════════════════
 if run_button:
-    if not db_url:
-        st.error("⚠️ Please enter a Database URL first!")
+    allowed, uri_err = _is_allowed_db_uri(db_url)
+    if not allowed:
+        st.error(f"⚠️ {uri_err}")
     else:
         st.session_state.report = None
+        st.session_state.report_db_url = None
         st.session_state.logs = []
         st.session_state.heal_results = None
         st.session_state.show_heal_confirm = False
@@ -284,9 +344,24 @@ if run_button:
                 logs.append(msg)
                 status.write(msg)
             try:
-                report = run_auditbot(db_url, schema_name, status_callback=update_status, model_override=model_val)
+                report = run_auditbot(
+                    db_url,
+                    schema_name,
+                    status_callback=update_status,
+                    model_override=model_val,
+                    provider_override=prov_val,
+                )
                 st.session_state.report = report
+                st.session_state.report_db_url = db_url
                 st.session_state.logs = logs
+                try:
+                    new_eng = get_engine(db_url)
+                    _dispose_engine_safe(st.session_state.engine)
+                    st.session_state.engine = new_eng
+                    st.session_state.schemas = list_schemas(new_eng)
+                    st.session_state.db_connected = True
+                except Exception:
+                    pass
                 status.update(label="✅ DB-Doctor Complete!", state="complete")
             except Exception as e:
                 status.update(label="❌ DB-Doctor Failed", state="error")
@@ -316,7 +391,7 @@ if st.session_state.active_module == "Diagnostics":
         # TAB 1: ISSUES
         if active_tab == "🔴 Issues":
             if report["iterations"]:
-                latest = report["iterations"][0]
+                latest = report["iterations"][-1]
                 issue_report = latest["issue_report"]
                 issues = issue_report.get("issues", [])
                 summary = issue_report.get("summary", {})
@@ -347,13 +422,12 @@ if st.session_state.active_module == "Diagnostics":
                         issue_type = issue.get("type", "unknown")
                         reason = issue.get("reason", "Tidak ada alasan spesifik.")
                         impact = issue.get("impact", "Dampak tidak diketahui.")
-
-                        # Build column string if present
                         col_name = issue.get("column", "")
-                        if col_name:
-                            table = f"{table} <span style='color:var(--text-secondary);'>·</span> Column: <span style='color:#10b981;'>{col_name}</span>"
 
-                        st.markdown(issue_card_html(table, issue_type, reason, impact, sev, confidence), unsafe_allow_html=True)
+                        st.markdown(
+                            issue_card_html(table, issue_type, reason, impact, sev, confidence, column=col_name),
+                            unsafe_allow_html=True,
+                        )
                         with st.expander("▸ 💡 Suggested Fix"):
                             st.code(issue.get("suggested_fix", "-- No fix"), language="sql")
             else:
@@ -537,10 +611,21 @@ if st.session_state.active_module == "Diagnostics":
                             if st.button("✅ Yes, Apply Fixes Now", type="primary", use_container_width=True):
                                 st.session_state.show_heal_confirm = False
                                 with st.spinner("🩺 Applying fixes to database..."):
+                                    heal_engine = None
+                                    created_temp_engine = False
                                     try:
-                                        schema_name = report.get("schema", "public")
+                                        heal_schema_name = report.get("schema", "public")
                                         session_uid = report.get("session_uid", "")
-                                        executor = ExecutionAgent(st.session_state.engine, schema_name)
+                                        report_db_url = st.session_state.get("report_db_url")
+                                        if report_db_url:
+                                            heal_engine = get_engine(report_db_url)
+                                            created_temp_engine = True
+                                        elif st.session_state.engine is not None:
+                                            heal_engine = st.session_state.engine
+                                        else:
+                                            raise RuntimeError("No target database connection bound to this scan report.")
+
+                                        executor = ExecutionAgent(heal_engine, heal_schema_name)
                                         heal_result = executor.execute_real(
                                             latest["action_plan"],
                                             safe_ids,
@@ -551,6 +636,9 @@ if st.session_state.active_module == "Diagnostics":
                                         st.rerun()
                                     except Exception as e:
                                         st.error(f"❌ Healing failed: {e}")
+                                    finally:
+                                        if created_temp_engine:
+                                            _dispose_engine_safe(heal_engine)
                         with confirm_col2:
                             if st.button("❌ Cancel", use_container_width=True):
                                 st.session_state.show_heal_confirm = False
@@ -590,14 +678,22 @@ if st.session_state.active_module == "Diagnostics":
                     for a in all_actions:
                         aid = a.get('action_id', '?')
                         resolves = a.get('resolves', '?')
-                        risk = a.get('risk', 'low').upper()
+                        risk = (a.get('risk') or 'low').upper()
                         sql = a.get('sql', '') or ''
-                        rollback = a.get('rollback', '-- No rollback') or '-- No rollback'
                         fixes_lines.append(f"-- [{aid}] Resolves: {resolves} | Risk: {risk}")
                         fixes_lines.append(sql + ";" if sql.strip() and not sql.rstrip().endswith(";") else sql)
                         fixes_lines.append("")
+
+                    for a in reversed(all_actions):
+                        aid = a.get('action_id', '?')
+                        resolves = a.get('resolves', '?')
+                        rollback = a.get('rollback', '-- No rollback') or '-- No rollback'
                         rollback_lines.append(f"-- [{aid}] Rollback for: {resolves}")
-                        rollback_lines.append(rollback + ";" if rollback.strip() and not rollback.rstrip().endswith(";") else rollback)
+                        rb_stripped = rollback.strip()
+                        if rb_stripped and not rb_stripped.startswith("--") and not rb_stripped.endswith(";"):
+                            rollback_lines.append(rollback + ";")
+                        else:
+                            rollback_lines.append(rollback)
                         rollback_lines.append("")
 
                     fixes_content = "\n".join(fixes_lines)
@@ -672,19 +768,20 @@ elif st.session_state.active_module == "Schema Explorer":
         """, unsafe_allow_html=True)
     else:
         engine = st.session_state.engine
+        inspect_schema = None if engine.dialect.name == "sqlite" else schema_name
         try:
             with st.spinner("Exploring schema structure..."):
                 inspector = sa_inspect(engine)
-                tables = inspector.get_table_names(schema=schema_name)
+                tables = inspector.get_table_names(schema=inspect_schema)
 
                 # KPI row
                 total_idx, total_fk, total_cols = 0, 0, 0
                 table_details = []
                 for t in tables:
                     try:
-                        cols = inspector.get_columns(t, schema=schema_name)
-                        idxs = inspector.get_indexes(t, schema=schema_name)
-                        fks = inspector.get_foreign_keys(t, schema=schema_name)
+                        cols = inspector.get_columns(t, schema=inspect_schema)
+                        idxs = inspector.get_indexes(t, schema=inspect_schema)
+                        fks = inspector.get_foreign_keys(t, schema=inspect_schema)
                         total_cols += len(cols)
                         total_idx += len(idxs)
                         total_fk += len(fks)
@@ -704,7 +801,7 @@ elif st.session_state.active_module == "Schema Explorer":
             # Build HTML table
             rows_html = ""
             for td in table_details:
-                rows_html += f'<tr class="schema-row"><td><span class="table-name-cell">{td["name"]}</span></td><td class="num-cell">{td["cols"]}</td><td class="num-cell">{td["idxs"]}</td><td class="num-cell">{td["fks"]}</td></tr>'
+                rows_html += f'<tr class="schema-row"><td><span class="table-name-cell">{html_mod.escape(str(td["name"]))}</span></td><td class="num-cell">{td["cols"]}</td><td class="num-cell">{td["idxs"]}</td><td class="num-cell">{td["fks"]}</td></tr>'
 
             st.markdown(f"""
             <table class="schema-table">
@@ -718,9 +815,9 @@ elif st.session_state.active_module == "Schema Explorer":
             st.markdown(section_header_html("info", "Table Details", "var(--text-secondary)"), unsafe_allow_html=True)
             selected_table = st.selectbox("Select a table to inspect", tables)
             if selected_table:
-                cols = inspector.get_columns(selected_table, schema=schema_name)
-                idxs = inspector.get_indexes(selected_table, schema=schema_name)
-                fks = inspector.get_foreign_keys(selected_table, schema=schema_name)
+                cols = inspector.get_columns(selected_table, schema=inspect_schema)
+                idxs = inspector.get_indexes(selected_table, schema=inspect_schema)
+                fks = inspector.get_foreign_keys(selected_table, schema=inspect_schema)
 
                 col_a, col_b = st.columns(2)
                 with col_a:
@@ -733,7 +830,9 @@ elif st.session_state.active_module == "Schema Explorer":
                     if idxs:
                         for idx in idxs:
                             unique_tag = " 🔑 UNIQUE" if idx.get("unique") else ""
-                            st.markdown(f"- `{idx['name']}` on ({', '.join(idx['column_names'])}){unique_tag}")
+                            idx_cols_list = [str(c) for c in (idx.get('column_names') or []) if c]
+                            idx_cols_str = ', '.join(idx_cols_list) if idx_cols_list else '(expression)'
+                            st.markdown(f"- `{idx['name']}` on ({idx_cols_str}){unique_tag}")
                     else:
                         st.caption("No indexes found.")
                     st.markdown(f"**Foreign Keys ({len(fks)})**")
@@ -876,8 +975,9 @@ elif st.session_state.active_module == "Optimization":
                         else:
                             resolves_text = f"Resolves {resolves_id}"
 
-                        risk_icon = {"low": "🟢", "medium": "🟠", "high": "🔴"}.get(a.get("risk", "low"), "⚪")
-                        st.markdown(f"- {risk_icon} **{a['action_id']}** → {resolves_text} ({a['risk'].upper()} risk)")
+                        risk_val = str(a.get("risk") or "low")
+                        risk_icon = {"low": "🟢", "medium": "🟠", "high": "🔴"}.get(risk_val.lower(), "⚪")
+                        st.markdown(f"- {risk_icon} **{a.get('action_id', '?')}** → {resolves_text} ({risk_val.upper()} risk)")
 
         st.markdown("---")
         st.markdown(section_header_html("code", "Full SQL Prescription", "var(--text-secondary)"), unsafe_allow_html=True)
@@ -994,11 +1094,10 @@ elif st.session_state.active_module == "History":
 
                 # ── Issues detail ──
                 sess_issues = _repo.get_session_issues(uid)
-                # Prefer richer issue data from report_json when present
+                # Prefer richer issue data from latest iteration in report_json when present
                 report_issues = []
-                if rep_data:
-                    for it in rep_data.get("iterations", []):
-                        report_issues.extend(it.get("issue_report", {}).get("issues", []))
+                if rep_data and rep_data.get("iterations"):
+                    report_issues = rep_data["iterations"][-1].get("issue_report", {}).get("issues", [])
 
                 st.markdown("#### 🔴 Issues Detected")
                 if not sess_issues and not report_issues:
@@ -1033,16 +1132,17 @@ elif st.session_state.active_module == "History":
 
                 # ── Remediation / actions detail ──
                 sess_actions = _repo.get_session_actions(uid)
-                # Prefer report actions (include full SQL/rationale)
+                db_action_map = {a.get("action_id"): a for a in sess_actions if a.get("action_id")}
+                # Prefer report actions (include full SQL/rationale) from latest iteration
                 report_actions = []
                 dry_map = {}
-                if rep_data:
-                    for it in rep_data.get("iterations", []):
-                        report_actions.extend(it.get("action_plan", {}).get("actions", []))
-                        for r in (it.get("execution_result", {}) or {}).get("results", []) or []:
-                            aid = r.get("action_id")
-                            if aid:
-                                dry_map[aid] = r
+                if rep_data and rep_data.get("iterations"):
+                    last_it = rep_data["iterations"][-1]
+                    report_actions = last_it.get("action_plan", {}).get("actions", [])
+                    for r in (last_it.get("execution_result", {}) or {}).get("results", []) or []:
+                        aid = r.get("action_id")
+                        if aid:
+                            dry_map[aid] = r
 
                 st.markdown("#### ⚙️ Remediation Plan & Validation")
                 display_actions = report_actions if report_actions else sess_actions
@@ -1051,19 +1151,21 @@ elif st.session_state.active_module == "History":
                 else:
                     for idx, sa in enumerate(display_actions):
                         action_id = sa.get("action_id") or sa.get("id") or f"action_{idx+1}"
+                        db_row = db_action_map.get(action_id, {})
                         resolves = sa.get("resolves") or sa.get("resolves_issue") or "—"
                         risk = (sa.get("risk") or "low").upper()
                         sql_text = sa.get("sql") or sa.get("sql_text") or ""
                         rollback = sa.get("rollback") or sa.get("rollback_sql") or ""
                         why = sa.get("why_this_matters") or sa.get("rationale") or ""
 
-                        # Dry-run status from DB row or report execution_result
-                        dr_status = sa.get("dry_run_status") or ""
-                        dr_msg = sa.get("dry_run_message") or ""
+                        # Dry-run & real-exec status merged from DB row and report execution_result
+                        dr_status = sa.get("dry_run_status") or db_row.get("dry_run_status") or ""
+                        dr_msg = sa.get("dry_run_message") or db_row.get("dry_run_message") or ""
                         if not dr_status and action_id in dry_map:
                             dr_status = dry_map[action_id].get("status", "")
                             dr_msg = dry_map[action_id].get("message", "") or dr_msg
-                        re_status = sa.get("real_exec_status") or ""
+                        re_status = sa.get("real_exec_status") or db_row.get("real_exec_status") or ""
+                        re_msg = sa.get("real_exec_message") or db_row.get("real_exec_message") or ""
 
                         dr_icon = {
                             "simulated_ok": "✅",
@@ -1087,6 +1189,8 @@ elif st.session_state.active_module == "History":
                                 st.markdown(f"**Rationale:** {why}")
                             if dr_status or dr_msg:
                                 st.markdown(f"**Dry-run:** `{dr_status or 'n/a'}`" + (f" — {dr_msg}" if dr_msg else ""))
+                            if re_status or re_msg:
+                                st.markdown(f"**Real Execution:** `{re_status or 'n/a'}`" + (f" — {re_msg}" if re_msg else ""))
                             if sql_text:
                                 st.markdown("**SQL Fix:**")
                                 st.code(sql_text, language="sql")
@@ -1149,8 +1253,7 @@ elif st.session_state.active_module == "Custom Rules":
             status_text = "✅ Active" if enabled else "⏸️ Disabled"
             border_color = "var(--success)" if enabled else "var(--surface-border)"
 
-            import html as html_mod
-            rule_text_escaped = html_mod.escape(rule['rule_text']).replace('\\n', '<br>')
+            rule_text_escaped = html_mod.escape(rule['rule_text']).replace('\n', '<br>')
             st.markdown(f"""<div style="background:var(--bg-secondary);border:1px solid {border_color};border-radius:10px;padding:16px 20px;margin-bottom:8px;">
 <div style="display:flex;justify-content:space-between;align-items:flex-start;">
 <div>
@@ -1201,4 +1304,14 @@ Created: {rule.get('created_at', '?')[:16]}
         st.caption(f"{len(active_rules)} rule(s) will be injected into the next scan.")
     else:
         st.info("No active rules. The analyst will use default detection rules only.")
+
+
+def main():
+    """CLI entrypoint for `dbdoc` script."""
+    app_path = os.path.abspath(__file__)
+    sys.exit(subprocess.call([sys.executable, "-m", "streamlit", "run", app_path, *sys.argv[1:]]))
+
+
+if __name__ == "__main__" and os.environ.get("AUDITBOT_CLI_RUN") == "1":
+    main()
 

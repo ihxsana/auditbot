@@ -112,12 +112,12 @@ CUSTOM_CSS = """
     }
     .sidebar-brand .brand-text h1 {
         font-size: 1.1rem !important; font-weight: 700 !important;
-        color: #f1f5f9 !important; margin: 0 !important; line-height: 1.2;
+        color: #f1f5f9 !important; margin: 0 !important; line-height: 1.0 !important;
         letter-spacing: 0.05em; text-transform: uppercase;
     }
     .sidebar-brand .brand-text p {
         font-size: 0.72rem !important; color: var(--text-secondary) !important;
-        margin: 2px 0 0 0 !important;
+        margin: 0 !important;
     }
 
     /* ═══ CONNECTION STATUS ═══ */
@@ -655,12 +655,84 @@ CUSTOM_CSS = """
         font-size: 0.9rem !important;
     }
 
+    /* ═══ SCAN INPUT SOURCE ═══ */
+    .scan-source-card {
+        margin: 8px 0;
+        padding: 12px;
+        border: 1px solid rgba(2, 132, 199, 0.3);
+        border-radius: 8px;
+        background: rgba(2, 132, 199, 0.08);
+    }
+    .scan-source-title {
+        color: #7dd3fc;
+        font-size: 0.82rem;
+        font-weight: 700;
+    }
+    .scan-source-copy {
+        margin-top: 4px;
+        color: var(--text-secondary);
+        font-size: 0.72rem;
+        line-height: 1.4;
+    }
+    [data-testid="stSidebar"] [data-testid="stRadio"]:has(input[name="scan_input_source"]) label {
+        min-height: 0 !important;
+        padding: 6px 8px !important;
+        font-size: 0.74rem !important;
+    }
+
+    /* ═══ CONTROLLED COMPARATIVE SCAN ═══ */
+    .scan-mode-card {
+        margin: 14px 0 8px;
+        padding: 12px;
+        border: 1px solid rgba(6, 182, 212, 0.28);
+        border-radius: 8px;
+        background: rgba(6, 182, 212, 0.07);
+    }
+    .scan-mode-title {
+        color: #67e8f9;
+        font-size: 0.82rem;
+        font-weight: 700;
+    }
+    .scan-mode-copy {
+        margin-top: 4px;
+        color: var(--text-secondary);
+        font-size: 0.72rem;
+        line-height: 1.4;
+    }
+    [data-testid="stSidebar"] [data-testid="stRadio"]:has(input[name="controlled_scan_mode"]) {
+        margin-bottom: 8px;
+    }
+    [data-testid="stSidebar"] [data-testid="stRadio"]:has(input[name="controlled_scan_mode"]) label {
+        min-height: 0 !important;
+        padding: 6px 8px !important;
+        font-size: 0.76rem !important;
+    }
+
     /* ═══ DATAFRAME DARK ═══ */
     [data-testid="stDataFrame"] {
         background: var(--bg-secondary) !important;
         border: 1px solid var(--surface-border) !important;
         border-radius: 12px !important;
         overflow: hidden;
+    }
+
+    /* ═══ RESPONSIVE FALLBACK (narrow / mobile viewports) ═══ */
+    @media (max-width: 768px) {
+        [data-testid="stSidebar"] {
+            position: relative !important;
+            width: 100% !important;
+            min-width: 100% !important;
+            height: auto !important;
+            border-right: none !important;
+            border-bottom: 1px solid rgba(255,255,255,0.1) !important;
+        }
+        section.main,
+        [data-testid="stAppViewContainer"] > section:last-child,
+        .stMainBlockContainer,
+        [data-testid="stMainBlockContainer"] {
+            margin-left: 0 !important;
+            width: 100% !important;
+        }
     }
 </style>
 """

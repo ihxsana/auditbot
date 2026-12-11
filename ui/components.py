@@ -5,6 +5,9 @@ Matching Google Stitch mockup design exactly.
 """
 
 
+import html as _html
+
+
 def sidebar_brand_html():
     return """
     <div class="sidebar-brand">
@@ -20,6 +23,7 @@ def sidebar_brand_html():
 
 
 def connection_status_html(name="Connected"):
+    safe_name = _html.escape(str(name))
     return f"""
     <div class="connection-status">
         <span class="conn-label">ACTIVE CONNECTION</span>
@@ -27,7 +31,7 @@ def connection_status_html(name="Connected"):
             <div class="pulse-dot">
                 <span class="pulse-ring"></span>
             </div>
-            <span class="conn-name">{name}</span>
+            <span class="conn-name">{safe_name}</span>
         </div>
     </div>
     """
@@ -78,14 +82,14 @@ def welcome_html():
 def page_header_html(title, badge_text, description):
     return f"""
     <div class="page-header">
-        <h1>{title}<span class="badge">{badge_text}</span></h1>
-        <p>{description}</p>
+        <h1>{_html.escape(str(title))}<span class="badge">{_html.escape(str(badge_text))}</span></h1>
+        <p>{_html.escape(str(description))}</p>
     </div>
     """
 
 
 def kpi_card_html(label, value, icon, value_class=""):
-    cls = f'kpi-value {value_class}' if value_class else 'kpi-value'
+    cls = f'kpi-value {_html.escape(str(value_class))}' if value_class else 'kpi-value'
     # Icon color mapping
     icon_style = ""
     if value_class == "high":
@@ -100,10 +104,10 @@ def kpi_card_html(label, value, icon, value_class=""):
     return f"""
     <div class="kpi-card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div class="kpi-label">{label}</div>
-            <span class="material-symbols-outlined" style="{icon_style}">{icon}</span>
+            <div class="kpi-label">{_html.escape(str(label))}</div>
+            <span class="material-symbols-outlined" style="{icon_style}">{_html.escape(str(icon))}</span>
         </div>
-        <div class="{cls}">{value}</div>
+        <div class="{cls}">{_html.escape(str(value))}</div>
     </div>
     """
 
@@ -111,21 +115,33 @@ def kpi_card_html(label, value, icon, value_class=""):
 def section_header_html(icon, text, icon_color="var(--severity-high)"):
     return f"""
     <div class="section-header">
-        <span class="material-symbols-outlined" style="color:{icon_color};font-size:24px;">{icon}</span>
-        {text}
+        <span class="material-symbols-outlined" style="color:{icon_color};font-size:24px;">{_html.escape(str(icon))}</span>
+        {_html.escape(str(text))}
     </div>
     """
 
 
-def issue_card_html(table, issue_type, reason, impact, severity, confidence):
-    sev_lower = severity.lower()
+def issue_card_html(table, issue_type, reason, impact, severity, confidence, column=None):
+    sev_lower = str(severity or "low").lower()
+    if sev_lower not in ("high", "medium", "low"):
+        sev_lower = "low"
     sev_icons = {"high": "🔴", "medium": "🟠", "low": "🟡"}
     sev_labels = {"high": "HIGH", "medium": "MEDIUM", "low": "LOW"}
     icon = sev_icons.get(sev_lower, "⚪")
-    label = sev_labels.get(sev_lower, severity.upper())
-    pct = int(confidence * 100)
+    label = sev_labels.get(sev_lower, sev_lower.upper())
+    try:
+        pct = max(0, min(100, int(float(confidence or 0.0) * 100)))
+    except (TypeError, ValueError):
+        pct = 0
     glow = "high-glow" if pct > 80 else ""
-    type_display = issue_type.replace("_", " ").title()
+    type_display = _html.escape(str(issue_type or "unknown").replace("_", " ").title())
+    safe_table = _html.escape(str(table or "-"))
+    safe_reason = _html.escape(str(reason or ""))
+    safe_impact = _html.escape(str(impact or ""))
+    col_html = ""
+    if column:
+        safe_col = _html.escape(str(column))
+        col_html = f" <span style='color:var(--text-secondary);'>·</span> Column: <span style='color:#10b981;'>{safe_col}</span>"
 
     return f"""<div class="issue-card" style="padding-left:24px;">
 <div class="edge-indicator edge-{sev_lower}"></div>
@@ -136,7 +152,7 @@ def issue_card_html(table, issue_type, reason, impact, severity, confidence):
 <span style="font-size:1.05rem;font-weight:700;color:var(--text-primary);">{type_display}</span>
 </div>
 <div style="font-family:'JetBrains Mono',monospace;font-size:0.8rem;color:var(--text-secondary);display:flex;align-items:center;gap:6px;">
-📄 Table: <span style="color:#10b981;">{table}</span>
+📄 Table: <span style="color:#10b981;">{safe_table}{col_html}</span>
 </div>
 </div>
 <span class="sev-badge {sev_lower}">{label}</span>
@@ -152,49 +168,49 @@ Confidence: {pct}%
 <div style="margin-top:20px;font-size:0.9rem;line-height:1.6;">
 <p style="margin:0 0 12px 0;">
 <strong style="color:var(--text-primary);">Reason:</strong> 
-<span style="color:var(--text-secondary);">{reason}</span>
+<span style="color:var(--text-secondary);">{safe_reason}</span>
 </p>
 <p style="margin:0;">
 <strong style="color:var(--text-primary);">Impact:</strong> 
-<span style="color:var(--text-secondary);">{impact}</span>
+<span style="color:var(--text-secondary);">{safe_impact}</span>
 </p>
 </div>
 </div>"""
 
 
 def action_card_html(action_id, resolves, risk, why, sql, rollback):
-    risk_lower = risk.lower()
+    risk_lower = str(risk or "low").lower()
+    if risk_lower not in ("low", "medium", "high"):
+        risk_lower = "low"
     risk_icons = {"low": "🟢", "medium": "🟠", "high": "🔴"}
     risk_classes = {"low": "low-risk", "medium": "medium-risk", "high": "high-risk"}
     icon = risk_icons.get(risk_lower, "⚪")
     cls = risk_classes.get(risk_lower, "low-risk")
     risk_colors = {"low": "var(--severity-low)", "medium": "var(--severity-medium)", "high": "var(--severity-high)"}
     color = risk_colors.get(risk_lower, "var(--text-secondary)")
-    # Material icon by risk
     mat_icons = {"low": "tune", "medium": "add_box", "high": "delete"}
     mat_icon = mat_icons.get(risk_lower, "build")
 
-    # Escape HTML in SQL
-    import html as html_mod
-    sql_escaped = html_mod.escape(sql)
-    rollback_escaped = html_mod.escape(rollback)
+    safe_action_id = _html.escape(str(action_id or ""))
+    safe_resolves = _html.escape(str(resolves or ""))
+    safe_why = _html.escape(str(why or ""))
 
     return f"""
     <div class="glass-card">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;">
             <div style="display:flex;align-items:center;gap:16px;">
                 <div style="background:var(--surface-container-lowest);border:1px solid var(--surface-border);padding:6px 12px;border-radius:6px;">
-                    <span style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:var(--text-secondary);">ID: <span style="color:white;">{action_id}</span></span>
+                    <span style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:var(--text-secondary);">ID: <span style="color:white;">{safe_action_id}</span></span>
                 </div>
                 <div style="font-size:1.1rem;font-weight:600;color:white;display:flex;align-items:center;gap:8px;">
                     <span class="material-symbols-outlined" style="font-size:20px;color:{color};">{mat_icon}</span>
-                    Fixes {resolves}
+                    Fixes {safe_resolves}
                 </div>
             </div>
-            <span class="risk-badge {cls}">{icon} {risk.title()} Risk</span>
+            <span class="risk-badge {cls}">{icon} {risk_lower.title()} Risk</span>
         </div>
         <p style="font-size:0.9rem;color:var(--text-secondary);margin-top:12px;padding-left:0;line-height:1.5;">
-            💡 {why}
+            💡 {safe_why}
         </p>
     </div>
     """
@@ -219,9 +235,9 @@ def schema_table_row_html(table_name, col_count, idx_count, fk_count, row_est="N
     """Single row for schema explorer table."""
     return f"""
     <tr class="schema-row">
-        <td><span class="table-name-cell">{table_name}</span></td>
-        <td class="num-cell">{col_count}</td>
-        <td class="num-cell">{idx_count}</td>
-        <td class="num-cell">{fk_count}</td>
+        <td><span class="table-name-cell">{_html.escape(str(table_name))}</span></td>
+        <td class="num-cell">{int(col_count)}</td>
+        <td class="num-cell">{int(idx_count)}</td>
+        <td class="num-cell">{int(fk_count)}</td>
     </tr>
     """
