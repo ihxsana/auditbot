@@ -231,6 +231,23 @@ class SchemaAnalystAgent:
                 time.sleep(backoff)
         return {"issues": [], "summary": {"total": 0, "high": 0, "medium": 0, "low": 0}}
 
+    def _extract_indexes(self, schema_ddl: str) -> dict:
+        """Peta nama_tabel -> statement CREATE INDEX miliknya.
+
+        Extractor menaruh seluruh CREATE INDEX di ekor DDL, sehingga tanpa ini
+        semua index jatuh ke batch terakhir. Batch lain lalu mengira index belum
+        ada dan melaporkan missing_index palsu.
+        """
+        index_map: dict = {}
+        for statement in schema_ddl.split(';'):
+            if not re.search(r'CREATE\s+(?:UNIQUE\s+)?INDEX', statement, re.IGNORECASE):
+                continue
+            target = re.search(r'\bON\s+(?:ONLY\s+)?(?:[\w]+\.)?"?(\w+)"?\s*\(', statement, re.IGNORECASE)
+            if not target:
+                continue
+            index_map.setdefault(target.group(1).lower(), []).append(statement.strip())
+        return index_map
+
     def _strip_inserts(self, text: str) -> str:
         """Buang statement INSERT dari potongan DDL.
 
@@ -298,6 +315,10 @@ class SchemaAnalystAgent:
             return self._single_analysis(system_prompt, schema_ddl, max_retries)
 
         overview = self._schema_overview(sections)
+        index_map = self._extract_indexes(schema_ddl)
+        if index_map:
+            logger.info(f"Batching: {sum(len(v) for v in index_map.values())} index "
+                        f"disebar ke batch tabel pemiliknya")
         batches = [sections[i:i + max_tables] for i in range(0, len(sections), max_tables)]
         logger.info(f"Batching: {len(sections)} tabel -> {len(batches)} batch (maks {max_tables} tabel/batch)")
 
@@ -307,11 +328,22 @@ class SchemaAnalystAgent:
         for index, group in enumerate(batches, start=1):
             names = [section[1] for section in group]
             batch_ddl = "\n\n".join(self._strip_inserts(section[0].strip()) for section in group)
+
+            own_indexes = []
+            for section in group:
+                own_indexes.extend(index_map.get(section[1].lower(), []))
+
             user_prompt = (
                 f"{overview}\n\n"
                 f"=== TABLES IN THIS BATCH ({len(names)}): {', '.join(names)} ===\n\n"
                 f"{batch_ddl}"
             )
+            if own_indexes:
+                user_prompt += (
+                    "\n\n=== INDEXES ALREADY DEFINED ON THESE TABLES "
+                    "(do NOT report these as missing) ===\n"
+                    + "\n".join(own_indexes)
+                )
 
             parsed = None
             for attempt in range(1, max_retries + 1):
@@ -427,13 +459,24 @@ class SchemaAnalystAgent:
         issues = result.get("issues", [])
         existing_keys = set()
         existing_col_types = set()
-        
+
+        # Some findings describe a table-level object rather than a column. A primary
+        # key is the clearest case: the model may report it against column "id" while
+        # the rule engine reports it with no column, producing two identical actions
+        # that both try to add a PK (the second fails with "multiple primary keys").
+        TABLE_LEVEL_ISSUE_TYPES = {"missing_primary_key"}
+
+        def _dedupe_key(table, column, issue_type):
+            issue_type_norm = (issue_type or "").lower()
+            column_norm = "" if issue_type_norm in TABLE_LEVEL_ISSUE_TYPES else (column or "").lower()
+            return ((table or "").lower(), column_norm, issue_type_norm)
+
         # Track initial LLM candidate keys
         llm_initial_keys = set()
         rule_intended_keys = set()
-        
+
         for iss in issues:
-            key = (iss.get("table", "").lower(), iss.get("column", "").lower() if iss.get("column") else "", iss.get("type", "").lower())
+            key = _dedupe_key(iss.get("table", ""), iss.get("column"), iss.get("type", ""))
             existing_keys.add(key)
             llm_initial_keys.add(key)
             col_type_key = (iss.get("column", "").lower() if iss.get("column") else "", iss.get("type", "").lower())
@@ -444,7 +487,7 @@ class SchemaAnalystAgent:
 
         def _add_issue(table, column, issue_type, severity, confidence, reason, impact, fix):
             nonlocal next_id
-            key = (table.lower(), (column or "").lower(), issue_type.lower())
+            key = _dedupe_key(table, column, issue_type)
             rule_intended_keys.add(key)
             
             if issue_type == "dirty_data" or key not in existing_keys:
