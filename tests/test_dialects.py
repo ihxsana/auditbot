@@ -163,12 +163,36 @@ class UniversalityStaticAndSchemaTests(unittest.TestCase):
             if dialect in ("postgresql", "mysql"):
                 self.assertIn("billing", fixes)
 
+            # Duplicate email fix should reference carrier_id, not id
             dup_issues = [
                 i for i in issues
                 if i.get("table") == "carriers" and i.get("column") == "email" and i.get("type") in ("dirty_data", "missing_unique")
             ]
             self.assertTrue(len(dup_issues) > 0, f"Expected duplicate email issue for dialect={dialect}")
             self.assertIn("carrier_id", dup_issues[0]["suggested_fix"])
+
+    def test_inline_schema_qualified_fk_and_ddl_status_check(self):
+        ddl = """
+        CREATE TABLE benchmark_siakad.fakultas (
+            id BIGINT PRIMARY KEY
+        );
+        CREATE TABLE benchmark_siakad.program_studi (
+            id BIGINT PRIMARY KEY,
+            fakultas_id BIGINT NOT NULL REFERENCES benchmark_siakad.fakultas(id) ON DELETE RESTRICT,
+            status VARCHAR(20) NOT NULL CHECK (status IN ('pending', 'approved', 'hadir'))
+        );
+        INSERT INTO benchmark_siakad.program_studi (id, fakultas_id, status) VALUES
+            (1, 1, 'approved'),
+            (2, 1, 'hadir');
+        """
+        fk_issues = []
+        schema_rules.check_missing_foreign_keys(ddl, lambda **kw: fk_issues.append(kw), schema_name="benchmark_siakad")
+        self.assertEqual(fk_issues, [], f"False missing_foreign_key on inline REFERENCES: {fk_issues}")
+
+        dirty_issues = []
+        data_rules.check_dirty_data(ddl, lambda **kw: dirty_issues.append(kw), schema_name="benchmark_siakad")
+        status_fps = [d for d in dirty_issues if d.get("column") == "status"]
+        self.assertEqual(status_fps, [], f"False dirty_data on DDL-allowed status: {status_fps}")
 
 
 class AntiOverfittingAndFailureClassificationTests(unittest.TestCase):

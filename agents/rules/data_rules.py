@@ -1,6 +1,6 @@
 import re
 import logging
-from agents.rules.parser import get_table_pk, parse_ddl_tables
+from agents.rules.parser import get_table_pk, parse_ddl_tables, split_top_level_commas
 from agents.rules.sql_dialect import (
     build_update_where_pk_sql,
     dedup_unique_text,
@@ -22,13 +22,24 @@ def check_dirty_data(
     table_not_null = {}
     table_fk_cols = {}
     table_pks = {}
+    table_allowed_statuses = {}
 
     table_sections = parse_ddl_tables(schema_ddl)
     for section, table_name, paren_start, paren_end, col_body in table_sections:
         t_lower = table_name.lower()
         table_not_null[t_lower] = set()
+        table_allowed_statuses[t_lower] = set()
         pk_detected = get_table_pk(schema_ddl, table_name)
         table_pks[t_lower] = pk_detected.lower() if pk_detected else "id"
+
+        for entry in split_top_level_commas(col_body):
+            chk_m = re.search(
+                r'\bCHECK\s*\([\s\S]*?\bstatus\b[\s\S]*?\bIN\s*\(([^)]+)\)',
+                entry, re.IGNORECASE
+            )
+            if chk_m:
+                for lit in re.findall(r"'([^']+)'", chk_m.group(1)):
+                    table_allowed_statuses[t_lower].add(lit.strip().lower())
 
         for line in col_body.split(','):
             line = line.strip()
@@ -273,7 +284,7 @@ def check_dirty_data(
                         'open', 'closed', 'full', 'enrolled', 'dropped',
                         'withdrawn', 'graduated', 'expelled', 'on_leave',
                         'probation', 'alumni', 'archived',
-                    }
+                    } | table_allowed_statuses.get(tbl, set())
                     if val.lower() not in valid_statuses and not val.startswith('_'):
                         add_issue_fn(
                             table=tbl, column=cname,

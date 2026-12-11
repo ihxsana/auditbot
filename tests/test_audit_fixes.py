@@ -191,7 +191,7 @@ class AuditFixesTests(unittest.TestCase):
             init_c.commit()
             init_c.close()
 
-            with patch("auditbot.db.repository.get_meta_connection", side_effect=_conn):
+            with patch.dict(os.environ, {"PUBLIC_DEMO_MODE": "false"}), patch("auditbot.db.repository.get_meta_connection", side_effect=_conn):
                 repo = MetaRepository()
                 s1 = repo.create_session("postgresql://u:p@h/db1", "public", "h/db1", "s1")
                 s2 = repo.create_session("postgresql://u:p@h/db1", "public", "h/db1", "s2")

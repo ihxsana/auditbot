@@ -470,10 +470,14 @@ def check_missing_foreign_keys(
                     continue
 
             has_fk_decl = bool(re.search(
-                rf'\bFOREIGN\s+KEY\s*\(\s*{re.escape(col_name_raw)}\s*\)\s*REFERENCES\b',
+                rf'\bFOREIGN\s+KEY\s*\(\s*["`]?{re.escape(col_name_raw)}["`]?\s*\)\s*REFERENCES\b',
                 col_body, re.IGNORECASE
             ))
-            if has_fk_decl:
+            has_inline_fk = bool(re.search(
+                rf'(?:^|[,(\n])\s*["`]?{re.escape(col_name_raw)}["`]?\s+[^,\n]*\bREFERENCES\b',
+                col_body, re.IGNORECASE
+            ))
+            if has_fk_decl or has_inline_fk:
                 continue
             ref_pk = get_table_pk(schema_ddl, ref_table) or "id"
             add_issue_fn(
