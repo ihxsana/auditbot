@@ -129,17 +129,40 @@ Sembilan invariant juga utuh: renomori `issue_id` (`c07b5b8`), `_batched_analysi
 
 ---
 
-### WO-03 [LOW] Parameter `service` lolos validasi allowlist
+### WO-03 [RESOLVED — blokir total dipertahankan] Parameter `service` dan jalur kredensial server
 
-**Berkas:** `utils/security.py` → `validate_db_uri()` (baris 64–79)
-**Masalah.** Hanya `host` dan `hostaddr` yang diperiksa. libpq juga menghormati `service`, yang membaca `~/.pg_service.conf` atau `PGSERVICEFILE`, dan berkas itu bisa menunjuk host di luar allowlist.
+**Berkas:** `utils/security.py` → `validate_db_uri()` (baris 64–97)
+**Status:** diperbaiki di `afedac3`; perilaku blokir total **dipertahankan** setelah ditinjau ulang.
 
-**Bukti.** `psycopg2.connect("...?service=tidak_ada")` → `definition of service "tidak_ada" not found`. Parameter ini **benar-benar diproses** libpq.
+**Masalah awal.** Hanya `host` dan `hostaddr` yang diperiksa. libpq juga menghormati `service`, yang membaca `~/.pg_service.conf` atau `PGSERVICEFILE`.
 
-**Status eksploitasi:** tidak dapat dieksploitasi saat ini — `~/.pg_service.conf` tidak ada dan `PGSERVICEFILE` tidak diset. Murni pertahanan berlapis.
+**Bukti.** `psycopg2.connect("...?service=tidak_ada")` → `definition of service "tidak_ada" not found`. Parameter ini benar-benar diproses libpq.
 
-**Perbaikan:** tolak `service` di query, atau validasi host setiap service yang dirujuk bila `PGSERVICEFILE` diset.
-**Kriteria penerimaan:** `postgresql://u:p@localhost:5433/db?service=apa_saja` ditolak dengan pesan jelas.
+**Perbaikan yang diterapkan:** `service`, `passfile`, dan `pgpassfile` ditolak sepenuhnya saat allowlist aktif; `options` ditolak bila menyebut `host`/`hostaddr`/`service`.
+
+**Koreksi terhadap rekomendasi awal laporan ini.** Versi pertama WO-03 menyarankan "validasi host setiap service yang dirujuk". Saran itu **ditarik karena keliru secara teknis**:
+
+1. Nama service adalah **label bebas**, bukan nama host. Section `[localhost]` di `pg_service.conf` boleh berisi `host=169.254.169.254`. Mengizinkan nama yang terlihat lokal justru menciptakan rasa aman palsu.
+2. `pg_service.conf` berada di sisi **server** (akun OS yang menjalankan service), bukan di browser pengguna. Bila `?service=` diizinkan pada UI publik tanpa login, pengunjung dapat memakai profil koneksi dan kredensial tersimpan hanya dengan menebak nama section. Ini eskalasi dari SSRF menjadi penggunaan kredensial.
+3. Mem-parsing `pg_service.conf` dengan `configparser` untuk meniru libpq (`include`, `PGSERVICEFILE`, default path) rawan divergensi perilaku, untuk fitur yang saat ini tidak dipakai.
+
+**Keputusan:** blokir total adalah pilihan `secure-by-default` yang tepat. Bila suatu saat benar-benar dibutuhkan, tambahkan flag opt-in eksplisit (mis. `ALLOW_PG_SERVICE_URI=true`) yang **default false**, tunduk pada allowlist host, dan sebaiknya hanya aktif bersama `AUDITBOT_ACCESS_TOKEN` — bukan dengan allowlist `*`.
+
+---
+
+### WO-07 [INFO] Jalur `service` lewat environment variable
+
+Validator hanya memeriksa query string. libpq juga membaca `PGSERVICE` dan `PGSERVICEFILE` dari environment. Bila salah satunya diset pada unit systemd, seluruh koneksi dapat memakai berkas service tanpa melewati validator.
+
+**Kondisi saat ini (terverifikasi):** `PGSERVICE` dan `PGSERVICEFILE` kosong, tidak diset di `auditbot-streamlit.service`, dan `~/.pg_service.conf` tidak ada.
+
+**Rekomendasi:** masukkan ke checklist hardening — jangan pernah menyetel `PGSERVICE`/`PGSERVICEFILE` pada unit service yang terekspos publik.
+
+### WO-08 [INFO] Escape hatch `DATABASE_URL_ALLOWED_HOSTS=*` tidak terdokumentasi
+
+Pemeriksaan query (termasuk `service`) hanya aktif bila allowlist **bukan** `*` (`if "*" not in allowed and parsed.query:`). Artinya `*` bukan pelonggaran kecil, melainkan **mematikan seluruh proteksi host** — termasuk SSRF ke LAN dan metadata cloud.
+
+`README.md` dan `.env.example` hanya menyebut nilai default `localhost,127.0.0.1`, tidak menjelaskan `*`. **Rekomendasi:** dokumentasikan `*` secara eksplisit sebagai mode lab yang tidak boleh dipakai pada instance publik.
 
 ---
 
