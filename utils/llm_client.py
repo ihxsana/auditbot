@@ -46,7 +46,7 @@ def get_llm_client(provider_override: str | None = None, model_override: str | N
             raise RuntimeError(
                 "9Router_API_KEY tidak ditemukan di .env!"
             )
-        base_url = os.getenv("9Router_BASE_URL", "https://9router.ihxsan.web.id/v1").rstrip("/")
+        base_url = os.getenv("9Router_BASE_URL", "http://localhost:20128/v1").rstrip("/")
         requested_model = model_override or os.getenv("9Router_MODEL", os.getenv("ACTIVE_LLM_MODEL", DEFAULT_MODEL))
         model = resolve_model(requested_model)
         timeout_9r = int(os.getenv("LLM_TIMEOUT", "600"))
@@ -62,7 +62,7 @@ def get_llm_client(provider_override: str | None = None, model_override: str | N
         api_key = os.getenv("OMNIROUTE_API_KEY")
         if not api_key:
             raise RuntimeError("OMNIROUTE_API_KEY tidak ditemukan di .env!")
-        base_url = os.getenv("OMNIROUTE_BASE_URL", "http://192.168.1.12:20129/v1").rstrip("/")
+        base_url = os.getenv("OMNIROUTE_BASE_URL", "http://localhost:20129/v1").rstrip("/")
         model = model_override or os.getenv("OMNIROUTE_MODEL", os.getenv("ACTIVE_LLM_MODEL", "antigravity/gemini-3.5-flash-high"))
         client = OpenAI(
             base_url=base_url,
