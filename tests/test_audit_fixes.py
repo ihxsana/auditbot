@@ -347,6 +347,54 @@ class AuditFixesTests(unittest.TestCase):
         check_dirty_data(ddl_no_id, lambda **kw: dirty.append(kw))
         self.assertTrue(any("for ids: , " in d["reason"] for d in dirty))
 
+    def test_llm_client_reasoning_effort_calibration(self):
+        from auditbot.utils.llm_client import call_llm
+
+        captured_calls = []
+
+        class _Delta:
+            content = '{"issues": []}'
+
+        class _Choice:
+            delta = _Delta()
+
+        class _Chunk:
+            choices = [_Choice()]
+
+        class _FakeCompletions:
+            def create(self, **kwargs):
+                captured_calls.append(kwargs)
+                return [_Chunk()]
+
+        class _FakeChat:
+            completions = _FakeCompletions()
+
+        class _FakeClient:
+            chat = _FakeChat()
+
+        env_clean = {k: v for k, v in os.environ.items() if k != "LLM_REASONING_EFFORT"}
+        with patch.dict(os.environ, env_clean, clear=True):
+            with patch("auditbot.utils.llm_client._rate_acquire"):
+                with patch("auditbot.utils.llm_client.get_llm_client", return_value=(_FakeClient(), "GH/gpt-6.2-sol")):
+                    call_llm("sys", "usr", provider_override="9router", model_override="GH/gpt-6.2-sol")
+                with patch("auditbot.utils.llm_client.get_llm_client", return_value=(_FakeClient(), "GH/deepseek-v4.1-flash")):
+                    call_llm("sys", "usr", provider_override="9router", model_override="GH/deepseek-v4.1-flash")
+
+        with patch.dict(os.environ, {"LLM_REASONING_EFFORT": "low"}):
+            with patch("auditbot.utils.llm_client._rate_acquire"):
+                with patch("auditbot.utils.llm_client.get_llm_client", return_value=(_FakeClient(), "GH/gpt-6.2-sol")):
+                    call_llm("sys", "usr", provider_override="9router", model_override="GH/gpt-6.2-sol")
+
+        with patch.dict(os.environ, {"LLM_REASONING_EFFORT": "off"}):
+            with patch("auditbot.utils.llm_client._rate_acquire"):
+                with patch("auditbot.utils.llm_client.get_llm_client", return_value=(_FakeClient(), "GH/gpt-6.2-sol")):
+                    call_llm("sys", "usr", provider_override="9router", model_override="GH/gpt-6.2-sol")
+
+        self.assertEqual(captured_calls[0].get("reasoning_effort"), "medium")
+        self.assertNotIn("reasoning_effort", captured_calls[1])
+        self.assertEqual(captured_calls[2].get("reasoning_effort"), "low")
+        self.assertNotIn("reasoning_effort", captured_calls[3])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -153,16 +153,22 @@ def call_llm(
         try:
             # 9Router: enforce direct cloudflare endpoint or internal IP with User-Agent
             if provider == "9router":
-                response_stream = client.chat.completions.create(
-                    model=model,
-                    messages=[
+                reasoning_effort = os.getenv("LLM_REASONING_EFFORT", "").strip().lower()
+                if not reasoning_effort and model == "GH/gpt-6.2-sol":
+                    reasoning_effort = "medium"
+                create_kwargs = {
+                    "model": model,
+                    "messages": [
                         {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_content}
+                        {"role": "user", "content": user_content},
                     ],
-                    temperature=temperature,
-                    max_tokens=effective_max_tokens,
-                    stream=True
-                )
+                    "temperature": temperature,
+                    "max_tokens": effective_max_tokens,
+                    "stream": True,
+                }
+                if reasoning_effort in ("low", "medium", "high"):
+                    create_kwargs["reasoning_effort"] = reasoning_effort
+                response_stream = client.chat.completions.create(**create_kwargs)
                 chunks = []
                 for chunk in response_stream:
                     if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
