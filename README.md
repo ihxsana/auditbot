@@ -5,7 +5,7 @@
 
 ---
 
-## 🌟 Apa Itu DB-Doctor?
+## Apa Itu DB-Doctor?
 
 **DB-Doctor (DB-Doc)** adalah platform kecerdasan buatan multi-agen otonom yang dirancang untuk mengaudit, mendeteksi cacat struktural, dan melakukan pemulihan mandiri (*self-healing*) pada skema basis data relasional (RDBMS) seperti PostgreSQL.
 
@@ -15,7 +15,7 @@ Sistem ini menjamin **Zero Data Loss** dan stabilitas produksi 100% dengan mensi
 
 ---
 
-## 🏗️ Arsitektur Sistem (6 Lapisan Operasional)
+## Arsitektur Sistem (6 Lapisan Operasional)
 
 DB-Doctor dibangun di atas arsitektur terdesentralisasi 6 lapisan modular:
 
@@ -55,7 +55,7 @@ DB-Doctor dibangun di atas arsitektur terdesentralisasi 6 lapisan modular:
 
 ---
 
-## ⚙️ Cara Kerja Sistem (End-to-End Pipeline)
+## Cara Kerja Sistem (End-to-End Pipeline)
 
 Siklus kerja otonom DB-Doctor berjalan melalui 5 tahapan berurutan:
 
@@ -89,7 +89,7 @@ Siklus kerja otonom DB-Doctor berjalan melalui 5 tahapan berurutan:
 
 ---
 
-## 🎯 11 Kategori Cacat Skema yang Didukung
+## 11 Kategori Cacat Skema yang Didukung
 
 | No | Kategori Cacat Skema | Tingkat Risiko | Dampak Teknis |
 |:--:|---|:---:|---|
@@ -107,7 +107,7 @@ Siklus kerja otonom DB-Doctor berjalan melalui 5 tahapan berurutan:
 
 ---
 
-## 📂 Struktur Repositori Inti (*Pure Source Code*)
+## 📂 Struktur Source Code
 
 ```
 auditbot/
@@ -148,7 +148,7 @@ auditbot/
 
 ---
 
-## 🚀 Panduan Memulai Cepat (*Quick Start*)
+## Panduan Quick Start
 
 ### 1. Prasyarat Lingkungan
 * Python versi 3.10 atau yang lebih baru.
@@ -218,7 +218,7 @@ AuditBot dirancang tetap mudah diakses untuk demo publik (tanpa login wajib bila
 
 ---
 
-## 👥 Tim Pengembang (Para Pencipta Ciptaan)
+## 👥 Tim Pengembang
 
 Program Komputer ini dikembangkan oleh Tim Mahasiswa **Program Studi S1 Sistem Informasi, Fakultas Teknik, Universitas Negeri Surabaya (UNESA)**:
 
@@ -230,7 +230,6 @@ Program Komputer ini dikembangkan oleh Tim Mahasiswa **Program Studi S1 Sistem I
 
 **Dosen Pembimbing:**
 * Cendra Devayana Putra, S.Kom., M.IM., Ph.D.
-* Erik Rahman, S.Kom., M.M.S.I.
 
 ---
 
