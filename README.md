@@ -31,7 +31,7 @@ DB-Doctor dibangun di atas arsitektur terdesentralisasi 6 lapisan modular:
 └──────────────────────────────┬──────────────────────────────┘
                                │
 ┌──────────────────────────────▼──────────────────────────────┐
-│ 3. LAPISAN ANALISIS HIBRIDA (Hybrid Analysis Layer)          │
+│ 3. LAPISAN ANALISIS Hybrid (Hybrid Analysis Layer)          │
 │    11 Symbolic Rule Engines + 9Router (DeepSeek/GPT-6.2/Claude) │
 │    + DDL-Aware Validator (Filter Anti-Halusinasi 0%)        │
 └──────────────────────────────┬──────────────────────────────┘
