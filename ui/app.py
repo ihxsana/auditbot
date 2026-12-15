@@ -82,7 +82,7 @@ def generate_report_md(report: dict, strategy: str, execution_result: dict, comp
         if isinstance(latest_iter, dict) and latest_iter.get('issue_report'):
             all_issues = latest_iter['issue_report'].get('issues', [])
 
-    report_md = f"""# 🩺 DB-Doctor — Executive Audit Report
+    report_md = f"""# DB-Doctor — Executive Audit Report
 
 **Generated:** {now}
 **Database:** {report.get('database', 'unknown')}
@@ -92,7 +92,7 @@ def generate_report_md(report: dict, strategy: str, execution_result: dict, comp
 
 ---
 
-## 📊 Health Summary
+## Health Summary
 
 | Metric | Value |
 |---|---|
@@ -103,12 +103,12 @@ def generate_report_md(report: dict, strategy: str, execution_result: dict, comp
 
 ---
 
-## 🔴 Issues Detected
+## Issues Detected
 
 """
     for iss in all_issues:
-        sev_icon = {'high': '🔴', 'medium': '🟠', 'low': '🟡'}.get(str(iss.get('severity') or '').lower(), '⚪')
-        report_md += f"### {sev_icon} {iss.get('id', '?')} — {str(iss.get('type') or '?').replace('_', ' ').title()}\n"
+        sev_tag = {'high': '[HIGH]', 'medium': '[MEDIUM]', 'low': '[LOW]'}.get(str(iss.get('severity') or '').lower(), '[UNKNOWN]')
+        report_md += f"### {sev_tag} {iss.get('id', '?')} — {str(iss.get('type') or '?').replace('_', ' ').title()}\n"
         report_md += f"- **Table:** {iss.get('table', 'N/A')}\n"
         if iss.get('column'):
             report_md += f"- **Column:** {iss.get('column')}\n"
@@ -118,26 +118,26 @@ def generate_report_md(report: dict, strategy: str, execution_result: dict, comp
         report_md += f"- **Impact:** {iss.get('impact', 'N/A')}\n"
         report_md += f"- **Suggested Fix:** `{iss.get('suggested_fix', 'N/A')}`\n\n"
 
-    report_md += "---\n\n## ⚙️ Action Plan\n\n"
+    report_md += "---\n\n## Action Plan\n\n"
     for a in all_actions:
-        risk_icon = {'low': '🟢', 'medium': '🟠', 'high': '🔴'}.get(str(a.get('risk') or 'low').lower(), '⚪')
-        report_md += f"### {risk_icon} {a.get('action_id', '?')} (Risk: {str(a.get('risk') or 'low').upper()})\n"
+        risk_tag = {'low': '[LOW]', 'medium': '[MEDIUM]', 'high': '[HIGH]'}.get(str(a.get('risk') or 'low').lower(), '[UNKNOWN]')
+        report_md += f"### {risk_tag} {a.get('action_id', '?')} (Risk: {str(a.get('risk') or 'low').upper()})\n"
         report_md += f"- **Resolves:** {a.get('resolves', '?')}\n"
         report_md += f"- **Rationale:** {a.get('why_this_matters', 'N/A')}\n"
         report_md += f"- **SQL:**\n```sql\n{a.get('sql', '-- No SQL')}\n```\n"
         report_md += f"- **Rollback:**\n```sql\n{a.get('rollback', '-- No rollback')}\n```\n\n"
 
-    report_md += "---\n\n## 🔒 Dry-Run Validation Results\n\n"
+    report_md += "---\n\n## Dry-Run Validation Results\n\n"
     if execution_result and execution_result.get('results'):
         for res in execution_result.get('results', []):
-            r_icon = {
-                'simulated_ok': '✅',
-                'simulated_warning': '⚠️',
-                'failed_requires_manual': '🛠️',
-                'failed_unsupported_dialect': '⚠️',
-                'simulated_error': '❌',
-            }.get(res.get('status'), '❓')
-            report_md += f"- {r_icon} **{res.get('action_id', '?')}** — {res.get('message', '')}\n"
+            r_tag = {
+                'simulated_ok': '[OK]',
+                'simulated_warning': '[WARN]',
+                'failed_requires_manual': '[MANUAL]',
+                'failed_unsupported_dialect': '[UNSUPPORTED]',
+                'simulated_error': '[ERROR]',
+            }.get(res.get('status'), '[UNKNOWN]')
+            report_md += f"- {r_tag} **{res.get('action_id', '?')}** — {res.get('message', '')}\n"
     else:
         report_md += "No validation results available.\n"
 
@@ -145,7 +145,7 @@ def generate_report_md(report: dict, strategy: str, execution_result: dict, comp
     return report_md
 
 
-st.set_page_config(page_title="DB-Doctor — Autonomous Self-Healing Database Agent", page_icon="🩺", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="DB-Doctor — Autonomous Self-Healing Database Agent", page_icon=":material/monitor_heart:", layout="wide", initial_sidebar_state="expanded")
 
 
 
@@ -156,7 +156,7 @@ _access_token = os.getenv("AUDITBOT_ACCESS_TOKEN", "").strip()
 if _access_token and not st.session_state.get("_authenticated"):
     st.markdown(welcome_html(), unsafe_allow_html=True)
     with st.form("access_gate"):
-        st.markdown("### 🔒 Authentication Required")
+        st.markdown("### Authentication Required")
         entered_token = st.text_input("Access Token", type="password")
         if st.form_submit_button("Unlock AuditBot", use_container_width=True):
             if hmac.compare_digest(entered_token, _access_token):
@@ -168,13 +168,13 @@ if _access_token and not st.session_state.get("_authenticated"):
 
 _demo_mode = is_public_demo_mode()
 if _demo_mode:
-    st.info("🔒 Public Demo Mode active — read-only diagnostics only. One-Click Healing and configuration/history mutations are disabled.")
+    st.info("Public Demo Mode active — read-only diagnostics only. One-Click Healing and configuration/history mutations are disabled.")
 
 # ═══════════════════════════════════════════════════════════
 # SESSION STATE
 # ═══════════════════════════════════════════════════════════
 for key, default in [("report", None), ("report_db_url", None), ("logs", []), ("db_connected", False), ("schemas", []),
-                     ("engine", None), ("nav_radio", "🩺 Diagnostics"), ("active_module", "Diagnostics"), ("schema_data", None),
+                     ("engine", None), ("nav_radio", "Diagnostics"), ("active_module", "Diagnostics"), ("schema_data", None),
                      ("show_heal_confirm", False), ("heal_results", None), ("_reconciled_sessions", False)]:
     if key not in st.session_state:
         st.session_state[key] = default
@@ -228,11 +228,11 @@ with st.sidebar:
         placeholder="postgresql://user:***@host/db..." if not _env_db_url else "Optional: override Database URL...",
     )
     db_url = custom_db_url.strip() if custom_db_url.strip() else (_env_db_url if use_default_db else "")
-    connect_button = st.button("🔌 Connect Database", use_container_width=True)
+    connect_button = st.button("Connect Database", use_container_width=True)
     if connect_button:
         allowed, uri_err = _is_allowed_db_uri(db_url)
         if not allowed:
-            st.error(f"⚠️ {uri_err}")
+            st.error(uri_err)
         else:
             with st.spinner("Connecting..."):
                 try:
@@ -242,11 +242,11 @@ with st.sidebar:
                     st.session_state.db_connected = True
                     st.session_state.schemas = schemas
                     st.session_state.engine = engine
-                    st.success(f"✅ Connected! Found {len(schemas)} schema(s).")
+                    st.success(f"Connected — found {len(schemas)} schema(s).")
                 except Exception as e:
                     st.session_state.db_connected = False
                     st.session_state.schemas = []
-                    st.error(f"❌ Connection failed: {e}")
+                    st.error(f"Connection failed: {e}")
 
     # Active connection status
     if st.session_state.db_connected:
@@ -268,11 +268,11 @@ with st.sidebar:
             schema_idx = st.session_state.schemas.index("public")
         else:
             schema_idx = 0
-        schema_name = st.selectbox("📁 Select Schema", options=st.session_state.schemas,
+        schema_name = st.selectbox("Select Schema", options=st.session_state.schemas,
                                    index=schema_idx,
                                    help="Choose the schema to analyze")
     else:
-        schema_name = st.text_input("📁 Schema Name", value=os.getenv("DATABASE_SCHEMA", "benchmark_siakad"),
+        schema_name = st.text_input("Schema Name", value=os.getenv("DATABASE_SCHEMA", "benchmark_siakad"),
                                     help="Connect first to auto-detect schemas, or type manually")
 
     # ═══════════════════════════════════════════════════════════
@@ -299,31 +299,35 @@ with st.sidebar:
     prov_val, model_val = model_options[selected_model_name]
 
     # Display active model info
-    provider_display = {"openrouter": "🌐 OpenRouter", "groq": "⚡ Groq", "9router": "🚀 9Router"}
+    provider_display = {"openrouter": "OpenRouter", "groq": "Groq", "9router": "9Router"}
     st.markdown(f'<div style="margin:8px 0 12px 0;font-size:0.75rem;color:#8b949e;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;"><b>Active Engine:</b> {provider_display.get(prov_val, prov_val)} · <span style="font-family:\'JetBrains Mono\',monospace;font-size:0.68rem;color:#45aaf2;">{model_val}</span></div>', unsafe_allow_html=True)
 
     # Run CTA
-    run_button = st.button("🚀 Run Autonomous Self-Healing", type="primary", use_container_width=True, disabled=not db_url)
+    run_button = st.button("Run Autonomous Self-Healing", type="primary", use_container_width=True, disabled=not db_url)
     if run_button:
-        st.session_state.nav_radio = "🩺 Diagnostics"
+        st.session_state.nav_radio = "Diagnostics"
 
     # Migrate old sessions BEFORE instantiating nav_radio widget
-    if st.session_state.get("nav_radio") == "🔒 Audit Trail":
-        st.session_state.nav_radio = "📜 History"
+    _legacy_nav_map = {
+        "🩺 Diagnostics": "Diagnostics",
+        "📁 Schema Explorer": "Schema Explorer",
+        "🔗 Connections": "Connections",
+        "⚡ Optimization": "Optimization",
+        "📜 History": "History",
+        "🔒 Audit Trail": "History",
+        "📏 Custom Rules": "Custom Rules",
+    }
+    if st.session_state.get("nav_radio") in _legacy_nav_map:
+        st.session_state.nav_radio = _legacy_nav_map[st.session_state.nav_radio]
 
     # Navigation modules (FUNCTIONAL)
     st.markdown('<p style="font-size:0.68rem;font-weight:600;color:var(--text-secondary);opacity:0.5;text-transform:uppercase;letter-spacing:0.1em;margin:16px 0 8px 8px;">Modules</p>', unsafe_allow_html=True)
-    st.radio("Module", ["🩺 Diagnostics", "📁 Schema Explorer", "🔗 Connections", "⚡ Optimization",
-                        "📜 History", "📏 Custom Rules"],
+    st.radio("Module", ["Diagnostics", "Schema Explorer", "Connections", "Optimization",
+                        "History", "Custom Rules"],
              key="nav_radio",
              label_visibility="collapsed")
 
-    # Map back to clean name
-    module_map = {"🩺 Diagnostics": "Diagnostics", "📁 Schema Explorer": "Schema Explorer",
-                  "🔗 Connections": "Connections", "⚡ Optimization": "Optimization",
-                  "📜 History": "History",
-                  "📏 Custom Rules": "Custom Rules"}
-    st.session_state.active_module = module_map.get(st.session_state.nav_radio, "Diagnostics")
+    st.session_state.active_module = st.session_state.get("nav_radio", "Diagnostics")
 
     # Iteration progress (only shows when data exists)
     iteration_placeholder = st.empty()
@@ -337,14 +341,14 @@ with st.sidebar:
 if run_button:
     allowed, uri_err = _is_allowed_db_uri(db_url)
     if not allowed:
-        st.error(f"⚠️ {uri_err}")
+        st.error(uri_err)
     else:
         st.session_state.report = None
         st.session_state.report_db_url = None
         st.session_state.logs = []
         st.session_state.heal_results = None
         st.session_state.show_heal_confirm = False
-        with st.status("🩺 DB-Doctor is working...", expanded=True) as status:
+        with st.status("DB-Doctor is working...", expanded=True) as status:
             logs = []
             def update_status(msg):
                 logs.append(msg)
@@ -368,9 +372,9 @@ if run_button:
                     st.session_state.db_connected = True
                 except Exception:
                     pass
-                status.update(label="✅ DB-Doctor Complete!", state="complete")
+                status.update(label="DB-Doctor Complete", state="complete")
             except Exception as e:
-                status.update(label="❌ DB-Doctor Failed", state="error")
+                status.update(label="DB-Doctor Failed", state="error")
                 st.error(f"**Error:** {type(e).__name__}: {e}")
                 logging.getLogger("auditbot.ui").error(f"AuditBot failed: {e}", exc_info=True)
 
@@ -389,13 +393,16 @@ if st.session_state.active_module == "Diagnostics":
                 st.markdown(f"""**Iteration {it['iteration']}** · Issues: {it['issue_report']['summary']['total']} · Improvement: {it['comparison']['improvement_pct']}%""")
 
         # Replace native tabs with stateful radio
+        _legacy_diag_tabs = {"🔴 Issues": "Issues", "⚙️ Action Plan": "Action Plan", "📊 Results": "Results"}
         if "diag_tab" not in st.session_state:
-            st.session_state.diag_tab = "🔴 Issues"
-            
-        active_tab = st.radio("Diagnostic View", ["🔴 Issues", "⚙️ Action Plan", "📊 Results"], horizontal=True, label_visibility="collapsed", key="diag_tab")
+            st.session_state.diag_tab = "Issues"
+        elif st.session_state.diag_tab in _legacy_diag_tabs:
+            st.session_state.diag_tab = _legacy_diag_tabs[st.session_state.diag_tab]
+
+        active_tab = st.radio("Diagnostic View", ["Issues", "Action Plan", "Results"], horizontal=True, label_visibility="collapsed", key="diag_tab")
 
         # TAB 1: ISSUES
-        if active_tab == "🔴 Issues":
+        if active_tab == "Issues":
             if report["iterations"]:
                 latest = report["iterations"][-1]
                 issue_report = latest["issue_report"]
@@ -414,9 +421,9 @@ if st.session_state.active_module == "Diagnostics":
 
                 st.markdown("<br>", unsafe_allow_html=True)
                 if total == 0:
-                    st.success("✅ Scan completed, but the active model returned **0 issues**. This is often an LLM/provider failure or empty parse — not proof that the schema is clean. Try another model from the dropdown and re-run.")
+                    st.success("Scan completed, but the active model returned **0 issues**. This is often an LLM/provider failure or empty parse — not proof that the schema is clean. Try another model from the dropdown and re-run.")
                     if st.session_state.get("logs"):
-                        with st.expander("▸ Scan log"):
+                        with st.expander("Scan log"):
                             st.code("\n".join(st.session_state.logs[-40:]))
                 else:
                     st.markdown(section_header_html("crisis_alert", "Critical Interventions Required"), unsafe_allow_html=True)
@@ -434,7 +441,7 @@ if st.session_state.active_module == "Diagnostics":
                             issue_card_html(table, issue_type, reason, impact, sev, confidence, column=col_name),
                             unsafe_allow_html=True,
                         )
-                        with st.expander("▸ 💡 Suggested Fix"):
+                        with st.expander("Suggested Fix"):
                             st.code(issue.get("suggested_fix", "-- No fix"), language="sql")
             else:
                 st.warning(
@@ -443,11 +450,11 @@ if st.session_state.active_module == "Diagnostics":
                     "Re-run with another model, or refresh after the latest server fix."
                 )
                 if st.session_state.get("logs"):
-                    with st.expander("▸ Scan log"):
+                    with st.expander("Scan log"):
                         st.code("\n".join(st.session_state.logs[-40:]))
 
         # TAB 2: ACTION PLAN
-        if active_tab == "⚙️ Action Plan":
+        if active_tab == "Action Plan":
             if report["iterations"]:
                 st.markdown(page_header_html("Prescribed Action Plan", f"{len(report['iterations'])} iteration(s)",
                     "Review the automatically generated SQL operations to resolve identified diagnostic issues."), unsafe_allow_html=True)
@@ -485,22 +492,19 @@ if st.session_state.active_module == "Diagnostics":
                         else:
                             resolves_text = f"Resolves {resolves_id}"
                         
-                        risk_icons = {"low": "🟢", "medium": "🟠", "high": "🔴"}
-                        icon = risk_icons.get(risk.lower(), "⚪")
-                        
-                        with st.expander(f"{icon} **{action_id}** → {resolves_text} (Risk: {risk.upper()})"):
-                            st.markdown(f"**💡 Rationale**")
+                        with st.expander(f"**{action_id}** — {resolves_text} · Risk: {risk.upper()}"):
+                            st.markdown("**Rationale**")
                             st.info(why)
-                            st.markdown(f"**📄 Implementation SQL**")
+                            st.markdown("**Implementation SQL**")
                             st.code(sql, language="sql")
-                            st.markdown(f"**🔄 Rollback Plan**")
+                            st.markdown("**Rollback Plan**")
                             st.code(rollback, language="sql")
                     st.markdown("---")
             else:
                 st.info("No data yet. Run DB-Doctor first.")
 
         # TAB 3: RESULTS
-        if active_tab == "📊 Results":
+        if active_tab == "Results":
             if report["iterations"]:
                 latest = report["iterations"][-1]
                 comparison = latest["comparison"]
@@ -541,38 +545,38 @@ if st.session_state.active_module == "Diagnostics":
                 # Show verification strategy badge
                 strategy = execution_result.get("strategy", "static_analysis")
                 strategy_labels = {
-                    "transactional_rollback": ("🔒 Transactional Rollback", "Tested against real data with automatic rollback. 100% accurate.", "#00d97e"),
-                    "shadow_schema": ("🧪 Shadow Schema + Data Copy", "Tested in isolated sandbox with real data copy. 100% accurate.", "#00b4d8"),
-                    "static_analysis": ("📋 Static Analysis", "Validated SQL syntax and table references. No live execution.", "#f0a500")
+                    "transactional_rollback": ("Transactional Rollback", "Tested against real data with automatic rollback. 100% accurate.", "#00d97e"),
+                    "shadow_schema": ("Shadow Schema + Data Copy", "Tested in isolated sandbox with real data copy. 100% accurate.", "#00b4d8"),
+                    "static_analysis": ("Static Analysis", "Validated SQL syntax and table references. No live execution.", "#f0a500")
                 }
-                s_label, s_desc, s_color = strategy_labels.get(strategy, ("❓ Unknown", "", "#888"))
+                s_label, s_desc, s_color = strategy_labels.get(strategy, ("Unknown", "", "#888"))
                 st.markdown(f'<div style="background:rgba(255,255,255,0.03);border:1px solid {s_color}33;border-radius:10px;padding:12px 16px;margin-bottom:16px;display:flex;align-items:center;gap:12px;"><span style="font-size:1.1rem;font-weight:600;color:{s_color};">{s_label}</span><span style="color:var(--text-secondary);font-size:0.85rem;">— {s_desc}</span></div>', unsafe_allow_html=True)
 
                 exec_col1, exec_col2 = st.columns(2)
-                exec_col1.metric("✅ Passed", execution_result["success_count"])
-                exec_col2.metric("❌ Failed", execution_result["failed_count"])
+                exec_col1.metric("Passed", execution_result["success_count"])
+                exec_col2.metric("Failed", execution_result["failed_count"])
                 manual_cnt = execution_result.get("manual_review_count", 0)
                 unsupported_cnt = execution_result.get("unsupported_dialect_count", 0)
                 code_err_cnt = execution_result.get("code_error_count", 0)
                 if manual_cnt or unsupported_cnt or code_err_cnt:
                     parts = []
                     if manual_cnt:
-                        parts.append(f"🛠️ Manual Cleanup Required: **{manual_cnt}**")
+                        parts.append(f"Manual Cleanup Required: **{manual_cnt}**")
                     if unsupported_cnt:
-                        parts.append(f"⚠️ Unsupported Dialect: **{unsupported_cnt}**")
+                        parts.append(f"Unsupported Dialect: **{unsupported_cnt}**")
                     if code_err_cnt:
-                        parts.append(f"❌ SQL Error: **{code_err_cnt}**")
+                        parts.append(f"SQL Error: **{code_err_cnt}**")
                     st.caption(" · ".join(parts))
 
                 for res in execution_result.get("results", []):
-                    icon = {
-                        "simulated_ok": "✅",
-                        "simulated_warning": "⚠️",
-                        "failed_requires_manual": "🛠️",
-                        "failed_unsupported_dialect": "⚠️",
-                        "simulated_error": "❌",
-                    }.get(res["status"], "❓")
-                    st.markdown(f"{icon} **{res['action_id']}** — {res['message']}")
+                    status_tag = {
+                        "simulated_ok": "[OK]",
+                        "simulated_warning": "[WARN]",
+                        "failed_requires_manual": "[MANUAL]",
+                        "failed_unsupported_dialect": "[UNSUPPORTED]",
+                        "simulated_error": "[ERROR]",
+                    }.get(res["status"], "[UNKNOWN]")
+                    st.markdown(f"`{status_tag}` **{res['action_id']}** — {res['message']}")
 
                     if res["status"] in ("simulated_error", "failed_requires_manual", "failed_unsupported_dialect"):
                         error_msg = res["message"].lower()
@@ -593,10 +597,10 @@ if st.session_state.active_module == "Diagnostics":
                         elif "data type mismatch" in error_msg or "cannot be cast automatically" in error_msg or "invalid input syntax for type" in error_msg:
                             suggestion = "Manual Fix: Non-numeric or malformed string values cannot be safely cast automatically. Inspect and clean invalid rows, then apply with an explicit USING/CAST clause."
 
-                        st.info(f"💡 **Recommendation:** {suggestion}")
+                        st.info(f"**Recommendation:** {suggestion}")
 
                 st.markdown("---")
-                stop_reasons = {"all_high_resolved": "✅ All HIGH severity issues have been resolved.", "max_iterations_reached": "⏹️ Maximum iteration limit reached."}
+                stop_reasons = {"all_high_resolved": "All HIGH severity issues have been resolved.", "max_iterations_reached": "Maximum iteration limit reached."}
                 st.markdown(f"**Stop Reason:** {stop_reasons.get(report['stop_reason'], report['stop_reason'])}")
 
                 # ═══════════════════════════════════════════
@@ -616,40 +620,40 @@ if st.session_state.active_module == "Diagnostics":
                         failed_ids.add(res["action_id"])
 
                 if _demo_mode:
-                    st.info("🔒 One-Click Healing is disabled in Public Demo Mode (`PUBLIC_DEMO_MODE=true`). Download the SQL report above to inspect or apply fixes locally.")
+                    st.info("One-Click Healing is disabled in Public Demo Mode (`PUBLIC_DEMO_MODE=true`). Download the SQL report above to inspect or apply fixes locally.")
                 elif safe_ids:
-                    st.markdown(f'<div style="background:rgba(0,217,126,0.05);border:1px solid rgba(0,217,126,0.2);border-radius:10px;padding:14px 18px;margin-bottom:12px;"><span style="color:#00d97e;font-weight:600;">✅ {len(safe_ids)} action(s) ready to apply</span>'
-                                + (f' &nbsp;·&nbsp; <span style="color:#f87171;">❌ {len(failed_ids)} will be skipped (failed dry-run)</span>' if failed_ids else '')
+                    st.markdown(f'<div style="background:rgba(0,217,126,0.05);border:1px solid rgba(0,217,126,0.2);border-radius:10px;padding:14px 18px;margin-bottom:12px;"><span style="color:#00d97e;font-weight:600;">{len(safe_ids)} action(s) ready to apply</span>'
+                                + (f' &nbsp;·&nbsp; <span style="color:#f87171;">{len(failed_ids)} will be skipped (failed dry-run)</span>' if failed_ids else '')
                                 + '</div>', unsafe_allow_html=True)
 
                     # Show previous heal results if exists
                     if st.session_state.heal_results:
                         hr = st.session_state.heal_results
-                        st.success(f"✅ Previous healing: {hr['success_count']} committed, {hr['failed_count']} failed, {hr['skipped_count']} skipped")
+                        st.success(f"Previous healing: {hr['success_count']} committed, {hr['failed_count']} failed, {hr['skipped_count']} skipped")
                         for hres in hr.get("results", []):
-                            hicon = {
-                                "executed_ok": "✅",
-                                "executed_error": "❌",
-                                "failed_requires_manual": "🛠️",
-                                "failed_unsupported_dialect": "⚠️",
-                                "simulated_error": "❌",
-                                "skipped": "⏭️",
-                            }.get(hres["status"], "❓")
-                            st.markdown(f"{hicon} **{hres['action_id']}** — {hres['message']}")
+                            htag = {
+                                "executed_ok": "[OK]",
+                                "executed_error": "[ERROR]",
+                                "failed_requires_manual": "[MANUAL]",
+                                "failed_unsupported_dialect": "[UNSUPPORTED]",
+                                "simulated_error": "[ERROR]",
+                                "skipped": "[SKIPPED]",
+                            }.get(hres["status"], "[UNKNOWN]")
+                            st.markdown(f"`{htag}` **{hres['action_id']}** — {hres['message']}")
 
                     if not st.session_state.show_heal_confirm:
-                        btn_label = "🩺 Run Healing Again (Already Applied)" if st.session_state.heal_results else "🩺 Apply Safe Fixes to Database"
+                        btn_label = "Run Healing Again (Already Applied)" if st.session_state.heal_results else "Apply Safe Fixes to Database"
                         btn_type = "secondary" if st.session_state.heal_results else "primary"
                         if st.button(btn_label, type=btn_type, use_container_width=True):
                             st.session_state.show_heal_confirm = True
                             st.rerun()
                     else:
-                        st.warning("⚠️ **CONFIRMATION REQUIRED** — This will permanently modify your database. Only dry-run approved actions will be executed. This action cannot be undone.")
+                        st.warning("**CONFIRMATION REQUIRED** — This will permanently modify your database. Only dry-run approved actions will be executed. This action cannot be undone.")
                         confirm_col1, confirm_col2 = st.columns(2)
                         with confirm_col1:
-                            if st.button("✅ Yes, Apply Fixes Now", type="primary", use_container_width=True):
+                            if st.button("Yes, Apply Fixes Now", type="primary", use_container_width=True):
                                 st.session_state.show_heal_confirm = False
-                                with st.spinner("🩺 Applying fixes to database..."):
+                                with st.spinner("Applying fixes to database..."):
                                     heal_engine = None
                                     created_temp_engine = False
                                     try:
@@ -674,12 +678,12 @@ if st.session_state.active_module == "Diagnostics":
                                         st.session_state.heal_results = heal_result
                                         st.rerun()
                                     except Exception as e:
-                                        st.error(f"❌ Healing failed: {e}")
+                                        st.error(f"Healing failed: {e}")
                                     finally:
                                         if created_temp_engine:
                                             _dispose_engine_safe(heal_engine)
                         with confirm_col2:
-                            if st.button("❌ Cancel", use_container_width=True):
+                            if st.button("Cancel", use_container_width=True):
                                 st.session_state.show_heal_confirm = False
                                 st.rerun()
                 else:
@@ -741,7 +745,7 @@ if st.session_state.active_module == "Diagnostics":
                     dl_col1, dl_col2 = st.columns(2)
                     with dl_col1:
                         st.download_button(
-                            label="📥 Download Fixes.sql",
+                            label="Download Fixes.sql",
                             data=fixes_content,
                             file_name="dbdoctor_fixes.sql",
                             mime="text/plain",
@@ -749,7 +753,7 @@ if st.session_state.active_module == "Diagnostics":
                         )
                     with dl_col2:
                         st.download_button(
-                            label="🔄 Download Rollback.sql",
+                            label="Download Rollback.sql",
                             data=rollback_content,
                             file_name="dbdoctor_rollback.sql",
                             mime="text/plain",
@@ -768,7 +772,7 @@ if st.session_state.active_module == "Diagnostics":
                 report_md = generate_report_md(report, strategy, execution_result, comparison, all_actions)
 
                 st.download_button(
-                    label="📄 Download Full Audit Report (.md)",
+                    label="Download Full Audit Report (.md)",
                     data=report_md,
                     file_name=f"dbdoctor_audit_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md",
                     mime="text/markdown",
@@ -800,7 +804,6 @@ elif st.session_state.active_module == "Schema Explorer":
     if not st.session_state.db_connected or not st.session_state.engine:
         st.markdown("""
         <div class="info-card">
-            <span class="material-symbols-outlined">database</span>
             <h3>No Database Connected</h3>
             <p>Connect to a database using the sidebar to explore its schema.</p>
         </div>
@@ -868,7 +871,7 @@ elif st.session_state.active_module == "Schema Explorer":
                     st.markdown(f"**Indexes ({len(idxs)})**")
                     if idxs:
                         for idx in idxs:
-                            unique_tag = " 🔑 UNIQUE" if idx.get("unique") else ""
+                            unique_tag = " [UNIQUE]" if idx.get("unique") else ""
                             idx_cols_list = [str(c) for c in (idx.get('column_names') or []) if c]
                             idx_cols_str = ', '.join(idx_cols_list) if idx_cols_list else '(expression)'
                             st.markdown(f"- `{idx['name']}` on ({idx_cols_str}){unique_tag}")
@@ -907,7 +910,7 @@ elif st.session_state.active_module == "Connections":
 
         # Connection test
         st.markdown(section_header_html("speed", "Connection Test", "var(--success)"), unsafe_allow_html=True)
-        if st.button("🔄 Test Connection", use_container_width=True):
+        if st.button("Test Connection", use_container_width=True):
             import time
             start = time.time()
             try:
@@ -915,9 +918,9 @@ elif st.session_state.active_module == "Connections":
                 with engine.connect() as conn:
                     conn.execute(text("SELECT 1"))
                 elapsed = (time.time() - start) * 1000
-                st.success(f"✅ Connection healthy — Response time: {elapsed:.0f}ms")
+                st.success(f"Connection healthy — Response time: {elapsed:.0f}ms")
             except Exception as e:
-                st.error(f"❌ Connection failed: {e}")
+                st.error(f"Connection failed: {e}")
 
         st.markdown("<br>", unsafe_allow_html=True)
 
@@ -926,8 +929,8 @@ elif st.session_state.active_module == "Connections":
         if st.session_state.schemas:
             cols = st.columns(3)
             for i, s in enumerate(st.session_state.schemas):
-                active = "✅" if s == schema_name else "○"
-                cols[i % 3].markdown(f"{active} `{s}`")
+                suffix = " *(active)*" if s == schema_name else ""
+                cols[i % 3].markdown(f"`{s}`{suffix}")
         else:
             st.caption("No schemas detected.")
 
@@ -946,7 +949,6 @@ elif st.session_state.active_module == "Connections":
     else:
         st.markdown("""
         <div class="info-card">
-            <span class="material-symbols-outlined">link_off</span>
             <h3>No Active Connection</h3>
             <p>Enter a Database URL in the sidebar and click Connect to get started.</p>
         </div>
@@ -988,11 +990,11 @@ elif st.session_state.active_module == "Optimization":
             issues = it.get("issue_report", {}).get("issues", [])
             issue_map = {iss.get("id"): iss for iss in issues if "id" in iss}
 
-            with st.expander(f"🔄 Iteration {i} — {len(actions)} actions, {comp['resolved']} resolved, +{comp['improvement_pct']}% improvement"):
+            with st.expander(f"Iteration {i} — {len(actions)} actions, {comp['resolved']} resolved, +{comp['improvement_pct']}% improvement"):
                 ec1, ec2, ec3 = st.columns(3)
                 ec1.metric("Before", f"{comp['before']['issues']} issues")
                 ec2.metric("After", f"{comp['after']['issues']} issues")
-                ec3.metric("Dry-Run", f"✅ {exec_res['success_count']} / ❌ {exec_res['failed_count']}")
+                ec3.metric("Dry-Run", f"{exec_res['success_count']} passed / {exec_res['failed_count']} failed")
 
                 if actions:
                     st.markdown("**Actions taken:**")
@@ -1015,8 +1017,7 @@ elif st.session_state.active_module == "Optimization":
                             resolves_text = f"Resolves {resolves_id}"
 
                         risk_val = str(a.get("risk") or "low")
-                        risk_icon = {"low": "🟢", "medium": "🟠", "high": "🔴"}.get(risk_val.lower(), "⚪")
-                        st.markdown(f"- {risk_icon} **{a.get('action_id', '?')}** → {resolves_text} ({risk_val.upper()} risk)")
+                        st.markdown(f"- **{a.get('action_id', '?')}** — {resolves_text} ({risk_val.upper()} risk)")
 
         st.markdown("---")
         st.markdown(section_header_html("code", "Full SQL Prescription", "var(--text-secondary)"), unsafe_allow_html=True)
@@ -1027,7 +1028,6 @@ elif st.session_state.active_module == "Optimization":
             st.caption(f"Total: {len(all_sql)} SQL statement(s) generated across all iterations.")
     else:
         st.markdown("""<div class="info-card">
-<span class="material-symbols-outlined">speed</span>
 <h3>No Optimization Data Yet</h3>
 <p>Run DB-Doctor from the Diagnostics module first. Optimization insights will appear here after analysis completes.</p>
 </div>""", unsafe_allow_html=True)
@@ -1067,7 +1067,7 @@ elif st.session_state.active_module == "History":
             actions = sess.get("total_actions", 0)
             stop = sess.get("stop_reason", "")
 
-            status_icon = {"completed": "✅", "running": "🔄", "failed": "❌"}.get(status, "❓")
+            status_tag = {"completed": "COMPLETED", "running": "RUNNING", "failed": "FAILED"}.get(status, str(status).upper())
             stop_text = {
                 "all_high_resolved": "All HIGH resolved",
                 "max_iterations_reached": "Max iterations",
@@ -1076,7 +1076,7 @@ elif st.session_state.active_module == "History":
             started_short = started[:16] if isinstance(started, str) else str(started)
 
             with st.expander(
-                f"{status_icon} **{display_name}** — {db_disp}/{schema} — {started_short} — Issues: {issues} · Actions: {actions}"
+                f"`{status_tag}` **{display_name}** — {db_disp}/{schema} — {started_short} — Issues: {issues} · Actions: {actions}"
             ):
                 rn_col1, rn_col2, rn_col3 = st.columns([2, 1, 1])
                 with rn_col1:
@@ -1093,7 +1093,7 @@ elif st.session_state.active_module == "History":
                         _repo.rename_session(uid, new_sess_name)
                         st.rerun()
                 with rn_col3:
-                    if st.button("🗑️ Delete", key=f"del_{uid}", type="secondary", use_container_width=True, disabled=_demo_mode) and not _demo_mode:
+                    if st.button("Delete", key=f"del_{uid}", type="secondary", use_container_width=True, disabled=_demo_mode) and not _demo_mode:
                         _repo.delete_session(uid)
                         st.rerun()
 
@@ -1122,7 +1122,7 @@ elif st.session_state.active_module == "History":
                             all_act.extend(it.get("action_plan", {}).get("actions", []))
                     past_report_md = generate_report_md(rep_data, st_name, ex_res, comp, all_act)
                     st.download_button(
-                        label="📄 Download Audit Report (.md)",
+                        label="Download Audit Report (.md)",
                         data=past_report_md,
                         file_name=f"dbdoctor_audit_{uid}.md",
                         mime="text/markdown",
@@ -1139,7 +1139,7 @@ elif st.session_state.active_module == "History":
                 if rep_data and rep_data.get("iterations"):
                     report_issues = rep_data["iterations"][-1].get("issue_report", {}).get("issues", [])
 
-                st.markdown("#### 🔴 Issues Detected")
+                st.markdown("#### Issues Detected")
                 if not sess_issues and not report_issues:
                     st.info("No issues recorded for this session (model may have returned 0 findings).")
                 else:
@@ -1149,7 +1149,6 @@ elif st.session_state.active_module == "History":
                         # Normalize fields from either source
                         si_id = si.get("id") or si.get("issue_id") or f"issue_{idx+1}"
                         si_sev = (si.get("severity") or "low").lower()
-                        si_icon = {"high": "🔴", "medium": "🟠", "low": "🟡"}.get(si_sev, "⚪")
                         si_type = (si.get("type") or "unknown").replace("_", " ").title()
                         si_table = si.get("table") or si.get("table_name") or "?"
                         si_col = si.get("column") or si.get("column_name") or ""
@@ -1159,7 +1158,7 @@ elif st.session_state.active_module == "History":
                         conf = si.get("confidence", None)
                         conf_txt = f" · conf {conf:.0%}" if isinstance(conf, (int, float)) else ""
                         col_txt = f" · `{si_col}`" if si_col else ""
-                        title = f"{si_icon} **{si_id}** — {si_type} · `{si_table}`{col_txt}{conf_txt}"
+                        title = f"`{si_sev.upper()}` **{si_id}** — {si_type} · `{si_table}`{col_txt}{conf_txt}"
 
                         with st.expander(title, expanded=False):
                             st.markdown(f"**Severity:** {si_sev.upper()}")
@@ -1184,7 +1183,7 @@ elif st.session_state.active_module == "History":
                         if aid:
                             dry_map[aid] = r
 
-                st.markdown("#### ⚙️ Remediation Plan & Validation")
+                st.markdown("#### Remediation Plan & Validation")
                 display_actions = report_actions if report_actions else sess_actions
                 if not display_actions:
                     st.info("No remediation actions recorded for this session.")
@@ -1207,25 +1206,25 @@ elif st.session_state.active_module == "History":
                         re_status = sa.get("real_exec_status") or db_row.get("real_exec_status") or ""
                         re_msg = sa.get("real_exec_message") or db_row.get("real_exec_message") or ""
 
-                        dr_icon = {
-                            "simulated_ok": "✅",
-                            "ok": "✅",
-                            "success": "✅",
-                            "simulated_warning": "⚠️",
-                            "failed_requires_manual": "🛠️",
-                            "failed_unsupported_dialect": "⚠️",
-                            "simulated_error": "❌",
-                            "error": "❌",
-                            "failed": "❌",
-                        }.get(str(dr_status).lower(), "❔")
+                        dr_tag = {
+                            "simulated_ok": "OK",
+                            "ok": "OK",
+                            "success": "OK",
+                            "simulated_warning": "WARN",
+                            "failed_requires_manual": "MANUAL",
+                            "failed_unsupported_dialect": "UNSUPPORTED",
+                            "simulated_error": "ERROR",
+                            "error": "ERROR",
+                            "failed": "ERROR",
+                        }.get(str(dr_status).lower(), "N/A")
                         re_txt = ""
                         if re_status:
                             re_txt = " · " + {
-                                "executed_ok": "✅ Applied to DB",
-                                "executed_error": "❌ Apply failed",
+                                "executed_ok": "Applied to DB",
+                                "executed_error": "Apply failed",
                             }.get(re_status, re_status)
 
-                        title = f"{dr_icon} **{action_id}** → resolves `{resolves}` · Risk: {risk}{re_txt}"
+                        title = f"`{dr_tag}` **{action_id}** — resolves `{resolves}` · Risk: {risk}{re_txt}"
                         with st.expander(title, expanded=False):
                             if why:
                                 st.markdown(f"**Rationale:** {why}")
@@ -1241,7 +1240,6 @@ elif st.session_state.active_module == "History":
                                 st.code(rollback, language="sql")
     else:
         st.markdown("""<div class="info-card">
-<span class="material-symbols-outlined">history</span>
 <h3>No Scan History Yet</h3>
 <p>Run DB-Doctor from the Diagnostics module. Your scan results will be saved here automatically.</p>
 </div>""", unsafe_allow_html=True)
@@ -1267,22 +1265,22 @@ elif st.session_state.active_module == "Custom Rules":
     st.markdown(section_header_html("add_circle", "Add New Rule", "var(--success)"), unsafe_allow_html=True)
 
     if _demo_mode:
-        st.info("🔒 Creating, toggling, and deleting custom rules is disabled in Public Demo Mode (`PUBLIC_DEMO_MODE=true`).")
+        st.info("Creating, toggling, and deleting custom rules is disabled in Public Demo Mode (`PUBLIC_DEMO_MODE=true`).")
     else:
         with st.form("add_rule_form", clear_on_submit=True):
             rule_name = st.text_input("Rule Name", placeholder='e.g., "Require created_at column"')
             rule_desc = st.text_input("Description (optional)", placeholder="Brief explanation of why this rule matters")
             rule_text = st.text_area("Rule Definition", placeholder='e.g., "All tables must have a created_at and updated_at column of type TIMESTAMP."', height=100)
             rule_severity = st.selectbox("Severity", ["high", "medium", "low"], index=1)
-            submitted = st.form_submit_button("➕ Add Rule", use_container_width=True)
+            submitted = st.form_submit_button("Add Rule", use_container_width=True)
 
             if submitted:
                 if rule_name and rule_text:
                     _repo.save_custom_rule(rule_name, rule_desc, rule_text, rule_severity)
-                    st.success(f"✅ Rule '{rule_name}' added successfully!")
+                    st.success(f"Rule '{rule_name}' added successfully.")
                     st.rerun()
                 else:
-                    st.error("⚠️ Rule Name and Rule Definition are required.")
+                    st.error("Rule Name and Rule Definition are required.")
 
     st.markdown("<br>", unsafe_allow_html=True)
 
@@ -1294,15 +1292,14 @@ elif st.session_state.active_module == "Custom Rules":
             rule_id = rule["id"]
             enabled = bool(rule.get("enabled", 1))
             sev = rule.get("severity", "medium")
-            sev_icon = {"high": "🔴", "medium": "🟠", "low": "🟡"}.get(sev, "⚪")
-            status_text = "✅ Active" if enabled else "⏸️ Disabled"
+            status_text = "Active" if enabled else "Disabled"
             border_color = "var(--success)" if enabled else "var(--surface-border)"
 
             rule_text_escaped = html_mod.escape(rule['rule_text']).replace('\n', '<br>')
             st.markdown(f"""<div style="background:var(--bg-secondary);border:1px solid {border_color};border-radius:10px;padding:16px 20px;margin-bottom:8px;">
 <div style="display:flex;justify-content:space-between;align-items:flex-start;">
 <div>
-<div style="font-size:1rem;font-weight:600;color:var(--text-primary);">{sev_icon} {html_mod.escape(rule['name'])}</div>
+<div style="font-size:1rem;font-weight:600;color:var(--text-primary);">{html_mod.escape(rule['name'])}</div>
 <div style="font-size:0.82rem;color:var(--text-secondary);margin-top:4px;">{html_mod.escape(rule.get('description', '') or '—')}</div>
 </div>
 <div style="display:flex;align-items:center;gap:8px;">
@@ -1320,18 +1317,17 @@ Created: {rule.get('created_at', '?')[:16]}
 
             btn_col1, btn_col2 = st.columns([3, 1])
             with btn_col1:
-                toggle_label = "⏸️ Disable" if enabled else "✅ Enable"
+                toggle_label = "Disable" if enabled else "Enable"
                 if st.button(toggle_label, key=f"toggle_{rule_id}", use_container_width=True, disabled=_demo_mode) and not _demo_mode:
                     _repo.toggle_custom_rule(rule_id, not enabled)
                     st.rerun()
             with btn_col2:
-                if st.button("🗑️ Delete", key=f"delete_{rule_id}", use_container_width=True, disabled=_demo_mode) and not _demo_mode:
+                if st.button("Delete", key=f"delete_{rule_id}", use_container_width=True, disabled=_demo_mode) and not _demo_mode:
                     _repo.delete_custom_rule(rule_id)
                     st.rerun()
     else:
         st.markdown("""
         <div class="info-card">
-            <span class="material-symbols-outlined">edit_note</span>
             <h3>No Custom Rules Yet</h3>
             <p>Add your first rule above. Custom rules are automatically injected into the AI analyst's system prompt during every scan.</p>
         </div>

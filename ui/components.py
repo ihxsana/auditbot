@@ -41,11 +41,9 @@ def sidebar_footer_html():
     return """
     <div class="sidebar-footer">
         <div class="footer-link">
-            <span class="material-symbols-outlined" style="font-size:18px;">menu_book</span>
             <span>Documentation</span>
         </div>
         <div class="footer-link">
-            <span class="material-symbols-outlined" style="font-size:18px;">contact_support</span>
             <span>Support</span>
         </div>
     </div>
@@ -56,23 +54,15 @@ def welcome_html():
     return """
     <div class="medical-grid">
     <div class="welcome-container">
-        <div class="welcome-glow"></div>
         <div class="welcome-card">
-            <div class="welcome-icon">🩺</div>
+            <span class="welcome-eyebrow">AUTONOMOUS DATABASE AGENT</span>
             <h2>Welcome to DB-Doctor</h2>
             <p class="subtitle">
-                Enter your Database URL, Connect, then<br>
-                Run DB-Doctor to begin deep-scan diagnostics.
+                Enter your Database URL, connect, then run diagnostics<br>
+                to inspect schema defects and verify safe remediation plans.
             </p>
-            <div class="pulse-divider">
-                <div class="line"></div>
-                <span class="material-symbols-outlined" style="color:var(--accent);font-size:16px;font-variation-settings:'FILL' 1;">vital_signs</span>
-                <div class="line-r"></div>
-            </div>
-            <div class="sidebar-hint">
-                <span class="material-symbols-outlined" style="font-size:16px;">arrow_back</span>
-                <span>Configure connection in the sidebar to start</span>
-            </div>
+            <div class="welcome-divider"></div>
+            <p class="sidebar-hint">Configure connection in the sidebar to start</p>
         </div>
     </div>
     </div>
@@ -88,25 +78,11 @@ def page_header_html(title, badge_text, description):
     """
 
 
-def kpi_card_html(label, value, icon, value_class=""):
+def kpi_card_html(label, value, icon="", value_class=""):
     cls = f'kpi-value {_html.escape(str(value_class))}' if value_class else 'kpi-value'
-    # Icon color mapping
-    icon_style = ""
-    if value_class == "high":
-        icon_style = "color:var(--severity-high);"
-    elif value_class == "medium":
-        icon_style = "color:var(--severity-medium);"
-    elif value_class == "low":
-        icon_style = "color:var(--severity-low);"
-    else:
-        icon_style = "color:var(--text-secondary);opacity:0.5;"
-
     return f"""
     <div class="kpi-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-            <div class="kpi-label">{_html.escape(str(label))}</div>
-            <span class="material-symbols-outlined" style="{icon_style}">{_html.escape(str(icon))}</span>
-        </div>
+        <div class="kpi-label">{_html.escape(str(label))}</div>
         <div class="{cls}">{_html.escape(str(value))}</div>
     </div>
     """
@@ -115,7 +91,6 @@ def kpi_card_html(label, value, icon, value_class=""):
 def section_header_html(icon, text, icon_color="var(--severity-high)"):
     return f"""
     <div class="section-header">
-        <span class="material-symbols-outlined" style="color:{icon_color};font-size:24px;">{_html.escape(str(icon))}</span>
         {_html.escape(str(text))}
     </div>
     """
@@ -125,9 +100,7 @@ def issue_card_html(table, issue_type, reason, impact, severity, confidence, col
     sev_lower = str(severity or "low").lower()
     if sev_lower not in ("high", "medium", "low"):
         sev_lower = "low"
-    sev_icons = {"high": "🔴", "medium": "🟠", "low": "🟡"}
     sev_labels = {"high": "HIGH", "medium": "MEDIUM", "low": "LOW"}
-    icon = sev_icons.get(sev_lower, "⚪")
     label = sev_labels.get(sev_lower, sev_lower.upper())
     try:
         pct = max(0, min(100, int(float(confidence or 0.0) * 100)))
@@ -147,12 +120,11 @@ def issue_card_html(table, issue_type, reason, impact, severity, confidence, col
 <div class="edge-indicator edge-{sev_lower}"></div>
 <div style="display:flex;justify-content:space-between;align-items:flex-start;">
 <div>
-<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-<span style="font-size:16px;">{icon}</span>
+<div style="margin-bottom:8px;">
 <span style="font-size:1.05rem;font-weight:700;color:var(--text-primary);">{type_display}</span>
 </div>
 <div style="font-family:'JetBrains Mono',monospace;font-size:0.8rem;color:var(--text-secondary);display:flex;align-items:center;gap:6px;">
-📄 Table: <span style="color:#10b981;">{safe_table}{col_html}</span>
+Table: <span style="color:#10b981;">{safe_table}{col_html}</span>
 </div>
 </div>
 <span class="sev-badge {sev_lower}">{label}</span>
@@ -182,14 +154,8 @@ def action_card_html(action_id, resolves, risk, why, sql, rollback):
     risk_lower = str(risk or "low").lower()
     if risk_lower not in ("low", "medium", "high"):
         risk_lower = "low"
-    risk_icons = {"low": "🟢", "medium": "🟠", "high": "🔴"}
     risk_classes = {"low": "low-risk", "medium": "medium-risk", "high": "high-risk"}
-    icon = risk_icons.get(risk_lower, "⚪")
     cls = risk_classes.get(risk_lower, "low-risk")
-    risk_colors = {"low": "var(--severity-low)", "medium": "var(--severity-medium)", "high": "var(--severity-high)"}
-    color = risk_colors.get(risk_lower, "var(--text-secondary)")
-    mat_icons = {"low": "tune", "medium": "add_box", "high": "delete"}
-    mat_icon = mat_icons.get(risk_lower, "build")
 
     safe_action_id = _html.escape(str(action_id or ""))
     safe_resolves = _html.escape(str(resolves or ""))
@@ -202,15 +168,14 @@ def action_card_html(action_id, resolves, risk, why, sql, rollback):
                 <div style="background:var(--surface-container-lowest);border:1px solid var(--surface-border);padding:6px 12px;border-radius:6px;">
                     <span style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:var(--text-secondary);">ID: <span style="color:white;">{safe_action_id}</span></span>
                 </div>
-                <div style="font-size:1.1rem;font-weight:600;color:white;display:flex;align-items:center;gap:8px;">
-                    <span class="material-symbols-outlined" style="font-size:20px;color:{color};">{mat_icon}</span>
+                <div style="font-size:1.1rem;font-weight:600;color:white;">
                     Fixes {safe_resolves}
                 </div>
             </div>
-            <span class="risk-badge {cls}">{icon} {risk_lower.title()} Risk</span>
+            <span class="risk-badge {cls}">{risk_lower.title()} Risk</span>
         </div>
         <p style="font-size:0.9rem;color:var(--text-secondary);margin-top:12px;padding-left:0;line-height:1.5;">
-            💡 {safe_why}
+            {safe_why}
         </p>
     </div>
     """

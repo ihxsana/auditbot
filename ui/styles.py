@@ -261,59 +261,38 @@ CUSTOM_CSS = """
         min-height: 70vh; padding: 3rem;
         position: relative;
     }
-    .welcome-glow {
-        position: absolute; top: 50%; left: 50%;
-        transform: translate(-50%, -50%);
-        width: 500px; height: 500px;
-        background: radial-gradient(circle, rgba(233,69,96,0.06) 0%, transparent 70%);
-        pointer-events: none;
-    }
     .welcome-card {
         position: relative; z-index: 10;
-        max-width: 640px; padding: 3rem;
-        border-radius: 24px;
-        background: rgba(22,27,34,0.4);
+        max-width: 580px; padding: 2.75rem 3rem;
+        border-radius: 18px;
+        background: rgba(22,27,34,0.72);
         backdrop-filter: blur(20px);
         border: 1px solid var(--surface-border);
-        box-shadow: 0 25px 50px rgba(0,0,0,0.5);
+        box-shadow: 0 20px 44px rgba(0,0,0,0.45);
     }
-    .welcome-icon {
-        width: 120px; height: 120px; border-radius: 50%;
-        background: linear-gradient(135deg, var(--surface-container-high), var(--surface-container-low));
-        border: 1px solid var(--surface-border);
-        display: flex; align-items: center; justify-content: center;
-        margin: 0 auto 2rem; font-size: 3.5rem;
-        box-shadow: 0 0 40px var(--accent-glow);
+    .welcome-eyebrow {
+        display: inline-block;
+        font-size: 0.7rem; font-weight: 600;
+        letter-spacing: 0.14em; text-transform: uppercase;
+        color: var(--text-secondary);
+        margin-bottom: 0.75rem;
     }
     .welcome-card h2 {
-        color: var(--accent) !important; font-size: 1.8rem !important;
-        font-weight: 700 !important; margin-bottom: 1rem !important;
-        letter-spacing: -0.01em;
+        color: #f1f5f9 !important; font-size: 1.85rem !important;
+        font-weight: 700 !important; margin: 0 0 0.9rem 0 !important;
+        letter-spacing: -0.02em;
     }
     .welcome-card .subtitle {
-        font-size: 1.1rem; color: var(--text-secondary);
-        line-height: 1.6; margin-bottom: 2rem;
+        font-size: 1.02rem; color: var(--text-secondary);
+        line-height: 1.6; margin-bottom: 0;
     }
-    .pulse-divider {
-        display: flex; align-items: center; justify-content: center;
-        gap: 8px; opacity: 0.5; margin: 1.5rem 0;
-    }
-    .pulse-divider .line {
-        height: 1px; width: 80px;
-        background: linear-gradient(to right, transparent, rgba(233,69,96,0.3));
-    }
-    .pulse-divider .line-r {
-        height: 1px; width: 80px;
-        background: linear-gradient(to left, transparent, rgba(233,69,96,0.3));
+    .welcome-divider {
+        height: 1px; width: 120px; margin: 1.75rem auto;
+        background: linear-gradient(to right, transparent, rgba(255,255,255,0.16), transparent);
     }
     .sidebar-hint {
-        display: flex; align-items: center; gap: 8px; justify-content: center;
         color: var(--text-secondary); font-size: 0.85rem;
-        margin-top: 2rem; animation: pulse-text 2s ease-in-out infinite;
-    }
-    @keyframes pulse-text {
-        0%, 100% { opacity: 0.5; }
-        50% { opacity: 1; }
+        margin: 0;
     }
 
     /* ═══ MEDICAL GRID BG ═══ */
@@ -638,12 +617,6 @@ CUSTOM_CSS = """
         border-radius: 12px;
         padding: 24px;
         text-align: center;
-    }
-    .info-card .material-symbols-outlined {
-        font-size: 48px;
-        color: var(--text-secondary);
-        opacity: 0.5;
-        margin-bottom: 12px;
     }
     .info-card h3 {
         color: var(--text-primary) !important;

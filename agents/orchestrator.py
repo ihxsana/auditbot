@@ -46,11 +46,11 @@ def run_auditbot(
             status_callback(msg)
 
     # ── SETUP ──────────────────────────────────────────
-    log("🔌 Connecting to database...")
+    log("Connecting to database...")
     try:
         engine = get_engine(db_uri)
     except ConnectionError as e:
-        log(f"❌ {e}")
+        log(f"Error: {e}")
         raise
 
     # Initialize persistence layer
@@ -86,12 +86,12 @@ def run_auditbot(
     session_uid = repo.create_session(db_uri, schema_name, db_display, session_name=session_name)
     repo.log_audit_event(session_uid, "scan_started", "agent",
                          details=f"Schema: {schema_name} | Provider: {provider} | Model: {model_name}")
-    log(f"📝 Session created: {session_name} ({session_uid})")
+    log(f"Session created: {session_name} ({session_uid})")
 
     # Load custom rules for analyst
     custom_rules = repo.get_custom_rules(enabled_only=True)
     if custom_rules:
-        log(f"📏 Loaded {len(custom_rules)} custom rule(s)")
+        log(f"Loaded {len(custom_rules)} custom rule(s)")
 
     analyst = SchemaAnalystAgent()
     planner = OptimizationPlannerAgent()
@@ -107,22 +107,22 @@ def run_auditbot(
         effective_max_iters = 1 if is_dry_run else MAX_ITERATIONS
         for iteration in range(1, effective_max_iters + 1):
             log(f"\n{'='*40}")
-            log(f"🔁 ITERATION {iteration}/{effective_max_iters}")
+            log(f"ITERATION {iteration}/{effective_max_iters}")
             log(f"{'='*40}")
 
             # STEP 1: OBSERVE
-            log("📊 Step 1: Extracting schema...")
+            log("Step 1: Extracting schema...")
             try:
                 schema_data = extract_schema(engine, schema_name)
             except RuntimeError as e:
-                log(f"❌ Schema extraction failed: {e}")
+                log(f"Error: Schema extraction failed: {e}")
                 raise
 
             if iteration == 1:
                 initial_summary = schema_data["stats"].copy()
 
             # STEP 2: ANALYZE
-            log("🔍 Step 2: Analyzing architecture issues...")
+            log("Step 2: Analyzing architecture issues...")
             try:
                 issue_report = analyst.analyze(
                     schema_data["ddl"],
@@ -133,7 +133,7 @@ def run_auditbot(
                     dialect=engine.dialect.name,
                 )
             except RuntimeError as e:
-                log(f"❌ Analyst agent failed: {e}")
+                log(f"Error: Analyst agent failed: {e}")
                 raise
 
             total_issues = issue_report["summary"]["total"]
@@ -164,11 +164,11 @@ def run_auditbot(
                         "improvement_pct": 0,
                     },
                 })
-                log("✅ No issues found. Loop stopped.")
+                log("No issues found. Loop stopped.")
                 break
 
             # STEP 3: PLAN
-            log("🧠 Step 3: Generating remediation plan...")
+            log("Step 3: Generating remediation plan...")
             try:
                 action_plan = planner.plan(
                     issue_report,
@@ -179,7 +179,7 @@ def run_auditbot(
                     model_override=model_name,
                 )
             except RuntimeError as e:
-                log(f"❌ Planner agent failed: {e}")
+                log(f"Error: Planner agent failed: {e}")
                 raise
 
             action_count = len(action_plan.get("actions", []))
@@ -206,7 +206,7 @@ def run_auditbot(
                 })
                 remaining_high = high_issues
                 stop_reason_override = "no_actions_generated"
-                log("⚠️ Planner produced no actions. Loop stopped.")
+                log("Warning: Planner produced no actions. Loop stopped.")
                 break
 
             # Kumpulkan SQL
@@ -217,12 +217,12 @@ def run_auditbot(
                                  details=f"{action_count} actions generated")
 
             # STEP 4: EXECUTE (DRY RUN)
-            log("⚙️ Step 4: Simulating execution (dry-run)...")
+            log("Step 4: Simulating execution (dry-run)...")
             executor = ExecutionAgent(engine, schema_name)
             strategy_names = {
-                "transactional_rollback": "🔒 Transactional Rollback (PostgreSQL)",
-                "shadow_schema": "🧪 Shadow Schema + Data Copy (MySQL/MariaDB)",
-                "static_analysis": "📋 Static Analysis (Fallback)"
+                "transactional_rollback": "Transactional Rollback (PostgreSQL)",
+                "shadow_schema": "Shadow Schema + Data Copy (MySQL/MariaDB)",
+                "static_analysis": "Static Analysis (Fallback)"
             }
             log(f"   → Strategy: {strategy_names.get(executor.strategy, executor.strategy)}")
             execution_result = executor.execute(action_plan)
@@ -256,7 +256,7 @@ def run_auditbot(
                 "comparison": comparison
             })
 
-            log(f"📈 Improvement this iteration: {improvement_pct}%")
+            log(f"Improvement this iteration: {improvement_pct}%")
 
             # STOP CONDITION: count ONLY high-severity issues whose actions passed dry-run
             high_issue_ids = {
@@ -277,11 +277,11 @@ def run_auditbot(
             remaining_high = len(high_issue_ids - resolved_high_ids)
 
             if remaining_high == 0:
-                log("\n✅ All HIGH severity issues resolved. Loop stopped.")
+                log("\nAll HIGH severity issues resolved. Loop stopped.")
                 break
 
             if iteration == effective_max_iters:
-                log(f"\n⏹️ Reached iteration limit ({effective_max_iters}). Loop stopped.")
+                log(f"\nReached iteration limit ({effective_max_iters}). Loop stopped.")
 
     except Exception as e:
         # Ensure session is marked as failed even if the loop crashes
@@ -302,7 +302,7 @@ def run_auditbot(
             pass
 
     # ── FINAL REPORT ───────────────────────────────────
-    log("\n📋 Compiling final report...")
+    log("\nCompiling final report...")
 
     if stop_reason_override:
         stop_reason = stop_reason_override
@@ -333,5 +333,5 @@ def run_auditbot(
     repo.log_audit_event(session_uid, "scan_completed", "agent",
                          details=f"Stop reason: {stop_reason}")
 
-    log("\n✅ DB-Doctor complete!")
+    log("\nDB-Doctor complete.")
     return final_report
